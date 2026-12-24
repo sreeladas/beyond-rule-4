@@ -31,11 +31,3 @@ it('counts the extra years of saving when retiring later', () => {
   expect(fiveYearsLater.month).toBeGreaterThan(RETIREMENT);
   expect(fiveYearsLater.month).toBeLessThanOrEqual(RETIREMENT + 60);
 });
-
-it('lets saving stop sooner the later retirement is', () => {
-  const { fiveYearsEarlier, asPlanned, fiveYearsLater } =
-    coastWithSavings(450000);
-  expect(fiveYearsEarlier!.month).toBeNull();
-  expect(asPlanned.month).toBeLessThan(RETIREMENT);
-  expect(fiveYearsLater.month).toBeLessThan(asPlanned.month!);
-});

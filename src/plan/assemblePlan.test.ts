@@ -111,6 +111,7 @@ describe('assembling a plan', () => {
         name,
         monthlyAmount,
       })),
+      categoryOverrides: { largestShortfallFirst: [] },
       peopleMissingBirthdates: [],
     });
   });
@@ -194,6 +195,70 @@ describe('assembling a plan', () => {
     expect(input.room).toEqual([]);
   });
 
+  const overridesOf = (
+    noted: { id: string; note: number; average: number; hidden?: boolean }[],
+  ) =>
+    assemblePlan(
+      snapshotWith({
+        categoryGroups: [
+          {
+            id: 'bills',
+            name: 'Bills',
+            hidden: false,
+            deleted: false,
+            categories: noted.map(({ id, note, hidden = false }) => ({
+              id,
+              name: id,
+              note: `ff fi ${note}`,
+              hidden,
+            })),
+          },
+        ],
+        monthsNewestFirst: [
+          {
+            month: '2026-12-01',
+            categories: noted.map(({ id, average }) => ({
+              id,
+              activity: -average * 1000,
+            })),
+          },
+        ],
+      }),
+      savedPlanWith({}),
+      TODAY,
+    ).categoryOverrides;
+
+  it('lists visible overrides over $50 from the average, largest shortfall first', () => {
+    expect(
+      overridesOf([
+        { id: 'Trips', note: 100, average: 400 },
+        { id: 'Phone', note: 95, average: 45 },
+        { id: 'Car', note: 300, average: 200 },
+        { id: 'Old', note: 900, average: 0, hidden: true },
+        { id: 'Roof', note: 500, average: 0 },
+      ]),
+    ).toEqual({
+      largestShortfallFirst: [
+        { id: 'Trips', name: 'Trips', monthlyAmount: 100, averageSpent: 400 },
+        { id: 'Car', name: 'Car', monthlyAmount: 300, averageSpent: 200 },
+        { id: 'Roof', name: 'Roof', monthlyAmount: 500, averageSpent: 0 },
+      ],
+    });
+  });
+
+  it('combines small overrides once their total shortfall is over $50', () => {
+    expect(
+      overridesOf([
+        { id: 'Phone', note: 40, average: 80 },
+        { id: 'Gifts', note: 40, average: 70 },
+        { id: 'Gym', note: 30, average: 20 },
+      ]),
+    ).toEqual({
+      largestShortfallFirst: [],
+      miscellaneous: { count: 3, monthlyAmount: 110, averageSpent: 170 },
+    });
+  });
+
   it('splits upcoming plan changes and keeps past retirements', () => {
     const { input, eventsToCompare } = assemblePlan(
       snapshotWith({}),
@@ -243,6 +308,38 @@ describe('assembling a plan', () => {
         kind: 'one-time',
         month: parseMonth('2028-06'),
         amount: -20000,
+      },
+    ]);
+  });
+
+  it('counts only the monthly amount of a change in progress, until it ends', () => {
+    const inProgress = (id: string, endDate?: string) =>
+      planChange(id, '2026-10-01', {
+        endDate,
+        monthlySavingChange: -500,
+        annualSpendingChange: 1200,
+        oneTimeAmount: -3000,
+      });
+    const { input } = assemblePlan(
+      snapshotWith({}),
+      savedPlanWith({
+        planChanges: [
+          inProgress('until August', '2027-08-01'),
+          inProgress('ended', '2026-12-01'),
+          inProgress('open-ended'),
+        ],
+      }),
+      TODAY,
+    );
+
+    expect(input.events).toEqual([
+      {
+        id: 'until August',
+        kind: 'monthly',
+        month: parseMonth('2026-10'),
+        endsBefore: parseMonth('2027-08'),
+        amount: -500,
+        fixedPayment: false,
       },
     ]);
   });

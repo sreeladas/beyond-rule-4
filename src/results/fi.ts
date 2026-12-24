@@ -4,11 +4,8 @@ import type { EngineInput, MonthRow } from '../engine/types';
 
 export const HORIZON_MONTHS = 720;
 
-const DEFAULT_LEAN_SHARE = 0.7;
-
 export interface Goals {
   retirementMonth: Month;
-  leanAnnualSpending?: number;
 }
 
 export const spendingAfterAllPlannedChanges = (input: EngineInput): number =>
@@ -22,14 +19,6 @@ export const afterTaxFiTarget = (
   annualSpending = spendingAfterAllPlannedChanges(input),
 ): number =>
   (annualSpending * (1 + input.spendingBuffer)) / input.withdrawalRate;
-
-export const afterTaxLeanFiTarget = (
-  input: EngineInput,
-  goals: Pick<Goals, 'leanAnnualSpending'>,
-): number =>
-  goals.leanAnnualSpending
-    ? afterTaxFiTarget(input, goals.leanAnnualSpending)
-    : afterTaxFiTarget(input) * DEFAULT_LEAN_SHARE;
 
 export const balanceNeededBeforeTax = (
   target: number,

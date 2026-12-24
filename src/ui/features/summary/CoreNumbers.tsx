@@ -1,11 +1,12 @@
 import { CircleCheckIcon } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
+import { MINOR_MONTHLY_DIFFERENCE } from '../../../plan/categoryOverrides';
 import type { Goal, GoalId } from '../../../results/goals';
 import type { MinimumContribution } from '../../../results/minimumContribution';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogTrigger } from '../../components/ui/dialog';
 import {
-  HoverOrHoldTooltip,
+  HoverOrTapTooltip,
   TooltipProvider,
 } from '../../components/ui/tooltip';
 import { formatMonth, formatReachedMonth } from '../../format/dates';
@@ -88,8 +89,9 @@ const showsPace = ({ id, isOnTrack }: Goal) =>
 const GoalScale = () => {
   const { forecast, currency } = usePlan();
   const [hoveredId, setHoveredId] = useState<GoalId>();
-  const [tappedId, setTappedId] = useState<GoalId>();
-  const activeId = hoveredId ?? tappedId;
+  const [clickedId, setClickedId] = useState<GoalId>();
+  const isTouch = useRef(false);
+  const activeId = hoveredId ?? clickedId;
   const { goals, netWorth, netWorthShareOfFi } = forecast!.progress;
   const highlight = (id: GoalId) => (open: boolean) =>
     setHoveredId((current) =>
@@ -99,7 +101,7 @@ const GoalScale = () => {
   return (
     <>
       <div className="relative">
-        <HoverOrHoldTooltip
+        <HoverOrTapTooltip
           content={`Net worth today: ${formatWholeMoney(netWorth, currency)}`}
         >
           <button
@@ -112,9 +114,9 @@ const GoalScale = () => {
               style={{ width: `${netWorthShareOfFi * 100}%` }}
             />
           </button>
-        </HoverOrHoldTooltip>
+        </HoverOrTapTooltip>
         {goals.map((goal) => (
-          <HoverOrHoldTooltip
+          <HoverOrTapTooltip
             key={goal.id}
             content={<GoalDetails goal={goal} />}
             onOpenChange={highlight(goal.id)}
@@ -128,23 +130,27 @@ const GoalScale = () => {
                 className={`h-full rounded-full ${LOOKS[goal.id].color} ${activeId === goal.id ? 'w-1.5' : 'w-1'} ${activeId && activeId !== goal.id ? 'opacity-25' : ''}`}
               />
             </span>
-          </HoverOrHoldTooltip>
+          </HoverOrTapTooltip>
         ))}
       </div>
       <ul className="-mx-2 grid grid-cols-2 gap-y-1 xl:grid-cols-4">
         {goals.map((goal) => (
           <li key={goal.id}>
-            <HoverOrHoldTooltip
+            <HoverOrTapTooltip
               content={<GoalDetails goal={goal} />}
               side="bottom"
               onOpenChange={highlight(goal.id)}
             >
               <button
                 type="button"
-                aria-pressed={tappedId === goal.id}
-                onClick={() =>
-                  setTappedId(tappedId === goal.id ? undefined : goal.id)
-                }
+                aria-pressed={clickedId === goal.id}
+                onPointerDown={({ pointerType }) => {
+                  isTouch.current = pointerType === 'touch';
+                }}
+                onClick={() => {
+                  if (isTouch.current) return;
+                  setClickedId(clickedId === goal.id ? undefined : goal.id);
+                }}
                 className={`grid h-full w-full cursor-pointer content-start rounded-md px-2 py-1 text-left ${activeId === goal.id ? 'bg-muted' : ''}`}
               >
                 <span className="flex gap-2 text-muted-foreground">
@@ -160,11 +166,75 @@ const GoalScale = () => {
                   {showsPace(goal) && <Pace isOnTrack={!!goal.isOnTrack} />}
                 </span>
               </button>
-            </HoverOrHoldTooltip>
+            </HoverOrTapTooltip>
           </li>
         ))}
       </ul>
     </>
+  );
+};
+
+const OverriddenCategories = () => {
+  const { forecast, currency } = usePlan();
+  const { largestShortfallFirst, miscellaneous } = forecast!.categoryOverrides;
+  const rows = [
+    ...largestShortfallFirst,
+    ...(miscellaneous
+      ? [
+          {
+            ...miscellaneous,
+            id: 'miscellaneous',
+            name: `Miscellaneous (${miscellaneous.count})`,
+          },
+        ]
+      : []),
+  ];
+  const count = largestShortfallFirst.length + (miscellaneous?.count ?? 0);
+  if (count === 0) return null;
+
+  return (
+    <HoverOrTapTooltip
+      side="bottom"
+      content={
+        <table>
+          <caption className="caption-bottom pt-2 text-left">
+            Categories within{' '}
+            {formatWholeMoney(MINOR_MONTHLY_DIFFERENCE, currency)}/mo of their
+            average are{' '}
+            {miscellaneous ? 'combined as Miscellaneous' : 'not listed'}.
+          </caption>
+          <thead>
+            <tr>
+              <th className="text-left font-medium">Monthly</th>
+              <th className="pl-3 text-right font-medium">Note</th>
+              <th className="pl-3 text-right font-medium">Average</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ id, name, monthlyAmount, averageSpent }) => (
+              <tr key={id}>
+                <th className="text-left font-normal">{name}</th>
+                <td className="pl-3 text-right tabular-nums">
+                  {formatWholeMoney(monthlyAmount, currency)}
+                </td>
+                <td className="pl-3 text-right tabular-nums">
+                  {formatWholeMoney(averageSpent, currency)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      }
+    >
+      <button
+        type="button"
+        className="text-left text-muted-foreground underline decoration-dotted underline-offset-4"
+      >
+        {count}{' '}
+        {count === 1 ? 'category' : 'categories'} overridden by
+        notes
+      </button>
+    </HoverOrTapTooltip>
   );
 };
 
@@ -194,6 +264,7 @@ export const CoreNumbers = () => {
               . Monthly contribution:{' '}
               {formatWholeMoney(monthlyContribution, currency)}
             </p>
+            <OverriddenCategories />
           </div>
           <GoalScale />
           {needsRetirementDate && (

@@ -25,6 +25,8 @@ export interface Category {
   averageSpent: number;
   fiSpending: number;
   leanFiSpending: number;
+  isOverridden: boolean;
+  isHidden: boolean;
 }
 
 export interface CategoryGroup {
@@ -85,12 +87,21 @@ export function categorySpending(
         const note = parseNote(category.note, averageSpent);
         const countsForFi =
           groupCountsForFi && isShown(category) && averageSpent > 0;
-        const fiSpending = note.fiSpending ?? (countsForFi ? averageSpent : 0);
+        const calculatedSpending = countsForFi ? averageSpent : 0;
+        const fiSpending = note.fiSpending ?? calculatedSpending;
         const leanFiSpending =
           note.leanFiSpending ??
           (groupCountsForFi && groupCountsForLeanFi ? fiSpending : 0);
         const { id, name } = category;
-        return { id, name, averageSpent, fiSpending, leanFiSpending };
+        return {
+          id,
+          name,
+          averageSpent,
+          fiSpending,
+          leanFiSpending,
+          isOverridden: fiSpending !== calculatedSpending,
+          isHidden: group.hidden || category.hidden,
+        };
       });
 
       return { id: group.id, name: group.name, categories };

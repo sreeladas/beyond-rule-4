@@ -2,28 +2,27 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import type { Settings } from '../../../storage/savedPlan';
 import { isExpiredSignIn, listBudgets, loadBudget } from '../../../ynab/load';
 import { Button } from '../../components/ui/button';
-import { Label } from '../../components/ui/label';
 import { usePlan } from '../../state/usePlan';
 
 const MONTHS_LABELS: Record<Settings['monthsToAverage'], string> = {
-  'last-12': 'Last 12 months',
-  'last-year': 'Last calendar year',
-  'year-to-date': 'Year to date',
-  current: 'This month',
-  'all-complete': 'All full months',
-  all: 'All months',
+  'last-12': 'last 12 months',
+  'last-year': 'last calendar year',
+  'year-to-date': 'year to date',
+  current: 'this month',
+  'all-complete': 'all full months',
+  all: 'all months',
 };
 
 const SELECT_STYLE =
-  'h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+  'h-8 min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
 const MonthsMenu = () => {
   const { settings, dispatch } = usePlan();
   return (
     <>
-      <Label htmlFor="months">Average spending over</Label>
+      over
       <select
-        id="months"
+        aria-label="Average spending over"
         className={SELECT_STYLE}
         value={settings.monthsToAverage}
         onChange={({ target }) =>
@@ -48,21 +47,27 @@ const MonthsMenu = () => {
 const BudgetMenu = ({ token }: { token: string }) => {
   const { settings, snapshot, dispatch } = usePlan();
   const [budgets, setBudgets] = useState<{ id: string; name: string }[]>();
-  const [failed, setFailed] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
+  const [failedBudgetId, setFailedBudgetId] = useState<string>();
   const [attempt, setAttempt] = useState(0);
-  const budgetId = budgets?.find(({ id }) => id === settings.budgetId)?.id;
+  // Trusted until the list arrives, so the saved budget loads alongside it.
+  const budgetId = budgets
+    ? budgets.find(({ id }) => id === settings.budgetId)?.id
+    : settings.budgetId;
+  const failed = listFailed || (!!budgetId && failedBudgetId === budgetId);
 
-  const handleError = useEffectEvent((error: unknown) =>
+  const handleError = useEffectEvent((error: unknown, showFailure: () => void) =>
     isExpiredSignIn(error)
       ? dispatch({ type: 'sign-out', expired: true })
-      : setFailed(true),
+      : showFailure(),
   );
 
   useEffect(() => {
     let isLatest = true;
     listBudgets(token).then(
       (list) => isLatest && setBudgets(list),
-      (error: unknown) => isLatest && handleError(error),
+      (error: unknown) =>
+        isLatest && handleError(error, () => setListFailed(true)),
     );
     return () => {
       isLatest = false;
@@ -75,21 +80,27 @@ const BudgetMenu = ({ token }: { token: string }) => {
     loadBudget(token, budgetId).then(
       (loaded) =>
         isLatest && dispatch({ type: 'replace-snapshot', snapshot: loaded }),
-      (error: unknown) => isLatest && handleError(error),
+      (error: unknown) =>
+        isLatest && handleError(error, () => setFailedBudgetId(budgetId)),
     );
     return () => {
       isLatest = false;
     };
   }, [token, budgetId, attempt, dispatch]);
 
+  const clearFailures = () => {
+    setListFailed(false);
+    setFailedBudgetId(undefined);
+  };
+
   const chooseBudget = (id: string) => {
-    setFailed(false);
+    clearFailures();
     dispatch({ type: 'replace-snapshot', snapshot: undefined });
     dispatch({ type: 'change-settings', changes: { budgetId: id } });
   };
 
   const retry = () => {
-    setFailed(false);
+    clearFailures();
     setAttempt(attempt + 1);
   };
 
@@ -98,10 +109,10 @@ const BudgetMenu = ({ token }: { token: string }) => {
   return (
     <>
       {budgets && (
-        <>
-          <Label htmlFor="budget">Budget</Label>
+        <div className="flex max-w-full items-center gap-2">
+          Reading
           <select
-            id="budget"
+            aria-label="Budget"
             className={SELECT_STYLE}
             value={budgetId ?? ''}
             onChange={(event) => chooseBudget(event.target.value)}
@@ -116,7 +127,7 @@ const BudgetMenu = ({ token }: { token: string }) => {
             ))}
           </select>
           <MonthsMenu />
-        </>
+        </div>
       )}
       {isLoading && <p role="status">Loading from YNAB…</p>}
       {failed && (
@@ -135,7 +146,7 @@ export const BudgetPicker = () => {
   const { token, signInExpired } = usePlan();
 
   return (
-    <div className="mt-6 flex flex-wrap items-center gap-3 text-sm">
+    <div className="mt-6 flex min-h-8 lg:mt-8 flex-wrap items-center gap-3 text-sm">
       {token ? (
         <BudgetMenu token={token} />
       ) : (

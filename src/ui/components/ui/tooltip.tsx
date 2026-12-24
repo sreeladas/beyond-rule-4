@@ -51,10 +51,9 @@ function TooltipContent({
   )
 }
 
-const HOLD_MS = 300
-
-// Radix tooltips ignore touch, so holding is handled here.
-function HoverOrHoldTooltip({
+// Radix tooltips ignore touch, so a tap pins the tooltip open here until a retap
+// or a tap elsewhere. While pinned, Radix can't close it, such as on scroll.
+function HoverOrTapTooltip({
   content,
   side,
   onOpenChange,
@@ -66,36 +65,41 @@ function HoverOrHoldTooltip({
   children: React.ReactElement
 }) {
   const [open, setOpen] = React.useState(false)
-  const holdTimer = React.useRef<number>(undefined)
+  const isPinned = React.useRef(false)
 
   const changeOpen = (next: boolean) => {
     setOpen(next)
     onOpenChange?.(next)
   }
-  const endHold = (event: React.PointerEvent) => {
+  const togglePin = (event: React.PointerEvent) => {
     if (event.pointerType !== "touch") return
-    window.clearTimeout(holdTimer.current)
-    changeOpen(false)
+    isPinned.current = !isPinned.current
+    changeOpen(isPinned.current)
   }
 
-  React.useEffect(() => () => window.clearTimeout(holdTimer.current), [])
-
   return (
-    <Tooltip open={open} onOpenChange={changeOpen} disableHoverableContent>
+    <Tooltip
+      open={open}
+      onOpenChange={(next) => {
+        if (!isPinned.current) changeOpen(next)
+      }}
+      disableHoverableContent
+    >
       <TooltipTrigger
         asChild
         className="select-none [-webkit-touch-callout:none]"
-        onPointerDown={(event) => {
-          if (event.pointerType !== "touch") return
-          holdTimer.current = window.setTimeout(() => changeOpen(true), HOLD_MS)
-        }}
-        onPointerUp={endHold}
-        onPointerCancel={endHold}
+        onPointerUp={togglePin}
         onContextMenu={(event) => event.preventDefault()}
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent side={side} className="pointer-events-none">
+      <TooltipContent
+        side={side}
+        className="pointer-events-none"
+        onPointerDownOutside={() => {
+          isPinned.current = false
+        }}
+      >
         {content}
       </TooltipContent>
     </Tooltip>
@@ -103,7 +107,7 @@ function HoverOrHoldTooltip({
 }
 
 export {
-  HoverOrHoldTooltip,
+  HoverOrTapTooltip,
   Tooltip,
   TooltipContent,
   TooltipProvider,

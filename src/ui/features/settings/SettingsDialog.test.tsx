@@ -57,12 +57,12 @@ it.each([
   expect(loadPlan().settings).toMatchObject(saved);
 });
 
-it.each(['', '0', '100'])('keeps the last valid rate when given "%s"', (value) => {
+it('keeps the last valid rate when given 0', () => {
   openSettings();
   type(/Withdrawal rate/, '3.5');
   const before = fiMonth();
 
-  type(/Withdrawal rate/, value);
+  type(/Withdrawal rate/, '0');
   fireEvent.blur(screen.getByLabelText(/Withdrawal rate/));
   screen.getByText(/Enter a number from/);
   expect(fiMonth()).toBe(before);

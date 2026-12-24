@@ -20,6 +20,7 @@ import {
   type Snapshot,
   type SnapshotAccount,
 } from '../ynab/load';
+import { categoryOverrides, type CategoryOverrides } from './categoryOverrides';
 
 const REGISTERED_TYPES: RegisteredType[] = ['tax-free', 'tax-deferred'];
 const DEFAULT_RETIREMENT_AGE = 60;
@@ -30,11 +31,12 @@ export interface AssembledPlan {
   annualReturn: number;
   leanAnnualSpending: number;
   fiSpendingByCategory: { id: string; name: string; monthlyAmount: number }[];
+  categoryOverrides: CategoryOverrides;
   retirementMonth?: Month;
   peopleMissingBirthdates: string[];
 }
 
-const ownerOf = (account: SnapshotAccount, household: HouseholdPerson[]) => {
+export const ownerOf = (account: SnapshotAccount, household: HouseholdPerson[]) => {
   const [firstWord = ''] = account.name.trim().toLowerCase().split(/\s+/);
   const owner = household.find(
     ({ name }) => name.trim().toLowerCase() === firstWord,
@@ -42,12 +44,12 @@ const ownerOf = (account: SnapshotAccount, household: HouseholdPerson[]) => {
   return owner?.name ?? HOUSEHOLD;
 };
 
-const highest = (amounts: (number | undefined)[]) => {
+export const highest = (amounts: (number | undefined)[]) => {
   const noted = amounts.filter((amount) => amount !== undefined);
   return noted.length > 0 ? Math.max(...noted) : undefined;
 };
 
-const toPerson = (id: string, owned: SnapshotAccount[]): Person => ({
+export const toPerson = (id: string, owned: SnapshotAccount[]): Person => ({
   id,
   monthlyTakeHome: highest(owned.map((a) => a.settings.monthlyTakeHome)),
   annualIncome: highest(owned.map((a) => a.settings.annualIncome)),
@@ -70,7 +72,7 @@ const toRooms = (owner: string, owned: SnapshotAccount[]): Room[] =>
     };
   });
 
-const balanceAndContribution = (
+export const balanceAndContribution = (
   owner: string,
   { savingsBalance, settings }: SnapshotAccount,
 ): Account[] => {
@@ -160,6 +162,19 @@ const householdRetirement = (
 export const hasStarted = ({ startDate }: PlanChange, today: string) =>
   startDate < today;
 
+export const partStillAhead = (
+  change: PlanChange,
+  today: string,
+): PlanChange | undefined => {
+  if (!hasStarted(change, today)) return change;
+  const { endDate, monthlySavingChange } = change;
+  return endDate &&
+    monthlySavingChange !== 0 &&
+    parseMonth(endDate) > parseMonth(today)
+    ? { ...change, annualSpendingChange: 0, oneTimeAmount: 0 }
+    : undefined;
+};
+
 export const assemblePlan = (
   snapshot: Snapshot,
   { settings, people, planChanges }: SavedPlan,
@@ -172,7 +187,9 @@ export const assemblePlan = (
   const roomIsLimited = household.some(({ owned }) => owned.some(hasRoomNote));
   const upcoming = (state: PlanChange['state']) =>
     planChanges
-      .filter((change) => change.state === state && !hasStarted(change, today))
+      .filter((change) => change.state === state)
+      .map((change) => partStillAhead(change, today))
+      .filter((change) => change !== undefined)
       .flatMap(splitPlanChange);
   const categories = categorySpending(
     snapshot.categoryGroups,
@@ -210,6 +227,7 @@ export const assemblePlan = (
         name,
         monthlyAmount: fiSpending,
       })),
+    categoryOverrides: categoryOverrides(categories),
     ...householdRetirement(people),
   };
 };

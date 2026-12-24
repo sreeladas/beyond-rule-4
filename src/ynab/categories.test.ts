@@ -92,6 +92,25 @@ describe('category spending', () => {
     });
   });
 
+  it('flags only notes that change what counts as FI spending', () => {
+    const groups = [
+      group('Bills', [
+        category('Phone', 'ff f 80'),
+        category('Rent', 'ff f'),
+        category('Food', 'ff lean 400'),
+      ]),
+      group('Debt Payments', [category('Car', 'ff f 300')]),
+    ];
+    const months = [monthSpending({ Phone: 45, Rent: 1400, Food: 600 })];
+
+    expect(
+      categorySpending(groups, months, false)
+        .flatMap((g) => g.categories)
+        .filter((c) => c.isOverridden)
+        .map((c) => c.name),
+    ).toEqual(['Phone', 'Car']);
+  });
+
   it('counts a category that received more than it spent as zero', () => {
     expect(
       spendingByCategory(

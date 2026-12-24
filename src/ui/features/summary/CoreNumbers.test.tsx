@@ -58,18 +58,33 @@ it('shows how far along each goal is, and whether it is on track', () => {
   goal(/^FI\s*2%\s*On track$/);
 });
 
-it('gives the amount and date for a goal while it is held on a phone', () => {
-  vi.useFakeTimers({ now: new Date(2026, 11, 24) });
-  show();
+const tap = (element: Element) => {
   const touch = { pointerType: 'touch' };
+  fireEvent.pointerDown(element, touch);
+  fireEvent.pointerUp(element, touch);
+  fireEvent.click(element);
+};
 
-  fireEvent.pointerDown(goal(/^FI/), touch);
-  expect(tooltip()).toBeUndefined();
+it('keeps the details of a tapped goal open until it is tapped again', () => {
+  show();
 
-  act(() => vi.advanceTimersByTime(500));
+  tap(goal(/^FI/));
   expect(tooltip()).toMatch(/\$836,120.*March 2064/);
 
-  fireEvent.pointerUp(goal(/^FI/), touch);
+  fireEvent.scroll(document);
+  expect(tooltip()).toMatch(/\$836,120/);
+
+  tap(goal(/^FI/));
+  expect(tooltip()).toBeUndefined();
+});
+
+it('closes the details of a tapped goal on a tap elsewhere', async () => {
+  show();
+  tap(goal(/^FI/));
+  await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+  tap(document.body);
+
   expect(tooltip()).toBeUndefined();
 });
 
@@ -101,15 +116,6 @@ it('adds the buffer to what FI needs, not to spending', () => {
   );
   fireEvent.focus(goal(/^FI/));
   expect(tooltip()).toMatch(/\$919,732/);
-});
-
-it('keeps a tapped goal highlighted until it is tapped again', () => {
-  show();
-  const isHighlighted = () => goal(/^FI/).getAttribute('aria-pressed');
-  fireEvent.click(goal(/^FI/));
-  expect(isHighlighted()).toBe('true');
-  fireEvent.click(goal(/^FI/));
-  expect(isHighlighted()).toBe('false');
 });
 
 it('asks for a retirement date, then shows Coast without closing Profile', () => {

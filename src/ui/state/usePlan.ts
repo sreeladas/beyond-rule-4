@@ -1,5 +1,7 @@
 import { createContext, use, type Dispatch } from 'react';
 import type { Month } from '../../engine/month';
+import type { CategoryOverrides } from '../../plan/categoryOverrides';
+import type { TriedAmounts } from '../../results/tryAmounts';
 import type { PersonAge } from '../../results/ages';
 import type { Goal, Progress } from '../../results/goals';
 import type { CategoryImpact } from '../../results/impact';
@@ -17,6 +19,10 @@ export type PlanAction =
   | { type: 'replace-people'; people: HouseholdPerson[] }
   | { type: 'replace-plan-changes'; planChanges: PlanChange[] }
   | { type: 'replace-snapshot'; snapshot: Snapshot | undefined }
+  | { type: 'try-amounts'; amounts: TriedAmounts }
+  | { type: 'stop-trying-amounts' }
+  | { type: 'open-tour' }
+  | { type: 'finish-tour' }
   | { type: 'sign-out'; expired: boolean };
 
 export interface ExpenseImpact {
@@ -30,6 +36,7 @@ export interface Forecast {
   expenseImpact: () => ExpenseImpact;
   needsRetirementDate: boolean;
   spending: { now: number; afterPlanChanges: number };
+  categoryOverrides: CategoryOverrides;
   monthlyContribution: number;
   netWorth: NetWorthOverTime;
   agesIn: (month: Month) => PersonAge[];
@@ -39,9 +46,14 @@ interface PlanContextValue {
   settings: Settings;
   people: HouseholdPerson[];
   planChanges: PlanChange[];
+  tourSeen: boolean;
+  isTourOpen: boolean;
   snapshot: Snapshot | undefined;
   currency: string;
   forecast: Forecast | undefined;
+  actualForecast: Forecast | undefined;
+  actualAmounts: Required<TriedAmounts> | undefined;
+  triedAmounts: TriedAmounts;
   token: string | undefined;
   signInExpired: boolean;
   dispatch: Dispatch<PlanAction>;

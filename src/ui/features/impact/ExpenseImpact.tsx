@@ -2,7 +2,7 @@ import { ChevronDownIcon } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import type { CategoryImpact, CutEffect } from '../../../results/impact';
 import {
-  HoverOrHoldTooltip,
+  HoverOrTapTooltip,
   TooltipProvider,
 } from '../../components/ui/tooltip';
 import {
@@ -65,14 +65,14 @@ const CategoryRow = ({
     </td>
     <td className="py-2 text-right whitespace-nowrap">
       {onCoast ? (
-        <HoverOrHoldTooltip content={effectOnCoast(onCoast)}>
+        <HoverOrTapTooltip content={effectOnCoast(onCoast)}>
           <button
             type="button"
             className="text-right underline decoration-muted-foreground decoration-dotted underline-offset-4"
           >
             {effectOnFi(onFi)}
           </button>
-        </HoverOrHoldTooltip>
+        </HoverOrTapTooltip>
       ) : (
         effectOnFi(onFi)
       )}

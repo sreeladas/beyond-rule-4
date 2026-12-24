@@ -1,4 +1,5 @@
 import {
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -8,7 +9,12 @@ import {
 } from 'react';
 import { EXPECTED, steadyReturn } from '../../engine/returns';
 import { simulate } from '../../engine/simulate';
-import { assemblePlan } from '../../plan/assemblePlan';
+import { assemblePlan, type AssembledPlan } from '../../plan/assemblePlan';
+import {
+  totalBalance,
+  withTriedAmounts,
+  type TriedAmounts,
+} from '../../results/tryAmounts';
 import { agesIn } from '../../results/ages';
 import { coastDates } from '../../results/coast';
 import {
@@ -26,19 +32,29 @@ import {
   totalMonthlyContribution,
 } from '../../results/minimumContribution';
 import { netWorthOverTime } from '../../results/netWorth';
-import { loadPlan, savePlan, type SavedPlan } from '../../storage/savedPlan';
+import {
+  loadPlan,
+  savePlan,
+  type HouseholdPerson,
+  type SavedPlan,
+} from '../../storage/savedPlan';
 import { loadSampleData, type Snapshot } from '../../ynab/load';
 import { savedToken, signOut } from '../../ynab/signIn';
 import { todaysDate } from '../format/dates';
 import { PlanContext, type Forecast, type PlanAction } from './usePlan';
 
 const EXTRA_MONTHLY_SPENDING = 250;
+// Kept for the tab, so the tour is still open on return from YNAB's sign-in.
+const TOUR_OPEN_KEY = 'ff-tour-open';
+const NOTHING_TRIED: TriedAmounts = {};
 
 interface PlanState {
   savedPlan: SavedPlan;
   snapshot?: Snapshot;
   token?: string;
   signInExpired: boolean;
+  isTourOpen: boolean;
+  triedAmounts: TriedAmounts;
 }
 
 const reducePlan = (state: PlanState, action: PlanAction): PlanState => {
@@ -58,13 +74,29 @@ const reducePlan = (state: PlanState, action: PlanAction): PlanState => {
     case 'replace-plan-changes':
       return withSaved({ planChanges: action.planChanges });
     case 'replace-snapshot':
-      return { ...state, snapshot: action.snapshot };
+      return {
+        ...state,
+        snapshot: action.snapshot,
+        triedAmounts: NOTHING_TRIED,
+      };
+    case 'try-amounts':
+      return {
+        ...state,
+        triedAmounts: { ...state.triedAmounts, ...action.amounts },
+      };
+    case 'stop-trying-amounts':
+      return { ...state, triedAmounts: NOTHING_TRIED };
+    case 'open-tour':
+      return { ...state, isTourOpen: true };
+    case 'finish-tour':
+      return { ...withSaved({ tourSeen: true }), isTourOpen: false };
     case 'sign-out':
       return {
         ...state,
         token: undefined,
         signInExpired: action.expired,
         snapshot: loadSampleData(),
+        triedAmounts: NOTHING_TRIED,
       };
   }
 };
@@ -75,17 +107,21 @@ const startingState = (savedPlan: SavedPlan): PlanState => {
     savedPlan,
     token,
     signInExpired: false,
+    isTourOpen: sessionStorage.getItem(TOUR_OPEN_KEY) !== null,
+    triedAmounts: NOTHING_TRIED,
     snapshot: token ? undefined : loadSampleData(),
   };
 };
 
 const expectedForecast = (
-  snapshot: Snapshot,
-  savedPlan: SavedPlan,
-  today: string,
+  plan: AssembledPlan,
+  people: HouseholdPerson[],
+  triedAmounts: TriedAmounts,
 ): Forecast => {
-  const plan = assemblePlan(snapshot, savedPlan, today);
-  const input = { ...plan.input, months: HORIZON_MONTHS };
+  const input = withTriedAmounts(
+    { ...plan.input, months: HORIZON_MONTHS },
+    triedAmounts,
+  );
   const returns = steadyReturn(EXPECTED, plan.annualReturn, HORIZON_MONTHS);
   const simulation = simulate(input, returns);
   const reachesFi = fiMonth(simulation, input);
@@ -132,8 +168,9 @@ const expectedForecast = (
       now: input.annualSpending,
       afterPlanChanges: spendingAfterAllPlannedChanges(input),
     },
+    categoryOverrides: plan.categoryOverrides,
     monthlyContribution: totalMonthlyContribution(input),
-    agesIn: (month) => agesIn(month, savedPlan.people),
+    agesIn: (month) => agesIn(month, people),
     netWorth: netWorthOverTime(
       simulation,
       input,
@@ -147,11 +184,17 @@ const expectedForecast = (
 export const PlanProvider = ({ children }: { children: ReactNode }) => {
   const [loadedPlan] = useState(loadPlan);
   const [today] = useState(todaysDate);
-  const [{ savedPlan, snapshot, token, signInExpired }, dispatch] = useReducer(
-    reducePlan,
-    loadedPlan,
-    startingState,
-  );
+  const [
+    {
+      savedPlan,
+      snapshot,
+      token,
+      signInExpired,
+      isTourOpen,
+      triedAmounts,
+    },
+    dispatch,
+  ] = useReducer(reducePlan, loadedPlan, startingState);
 
   useEffect(() => {
     if (savedPlan !== loadedPlan) savePlan(savedPlan);
@@ -161,14 +204,33 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
     if (!token) signOut();
   }, [token]);
 
+  useEffect(() => {
+    if (isTourOpen) sessionStorage.setItem(TOUR_OPEN_KEY, 'true');
+    else sessionStorage.removeItem(TOUR_OPEN_KEY);
+  }, [isTourOpen]);
+
   const { theme } = savedPlan.settings;
   useLayoutEffect(() => {
     document.documentElement.classList.toggle('dark', theme !== 'light');
   }, [theme]);
 
-  const forecast = useMemo(
-    () => snapshot && expectedForecast(snapshot, savedPlan, today),
+  const plan = useMemo(
+    () => snapshot && assemblePlan(snapshot, savedPlan, today),
     [snapshot, savedPlan, today],
+  );
+  const { people } = savedPlan;
+  const actualForecast = useMemo(
+    () => plan && expectedForecast(plan, people, NOTHING_TRIED),
+    [plan, people],
+  );
+  // The forecast may lag behind a slider, so the slider itself stays smooth.
+  const settledAmounts = useDeferredValue(triedAmounts);
+  const forecast = useMemo(
+    () =>
+      settledAmounts === NOTHING_TRIED
+        ? actualForecast
+        : plan && expectedForecast(plan, people, settledAmounts),
+    [plan, people, settledAmounts, actualForecast],
   );
 
   const value = useMemo(
@@ -176,14 +238,32 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       settings: savedPlan.settings,
       people: savedPlan.people,
       planChanges: savedPlan.planChanges,
+      tourSeen: savedPlan.tourSeen,
+      isTourOpen,
       snapshot,
       currency: savedPlan.settings.currency ?? snapshot?.currency ?? 'CAD',
       forecast,
+      actualForecast,
+      actualAmounts: plan && {
+        netWorth: totalBalance(plan.input),
+        monthlyContribution: actualForecast!.monthlyContribution,
+      },
+      triedAmounts,
       token,
       signInExpired,
       dispatch,
     }),
-    [savedPlan, snapshot, forecast, token, signInExpired],
+    [
+      savedPlan,
+      snapshot,
+      plan,
+      forecast,
+      actualForecast,
+      triedAmounts,
+      token,
+      signInExpired,
+      isTourOpen,
+    ],
   );
 
   return <PlanContext value={value}>{children}</PlanContext>;

@@ -130,7 +130,7 @@ export const NetWorthChart = () => {
     );
 
   return (
-    <section aria-labelledby={headingId} className="mt-8">
+    <section aria-labelledby={headingId} className="mt-8 min-w-0">
       <h2 id={headingId} className="text-xl font-semibold">
         Net worth
       </h2>

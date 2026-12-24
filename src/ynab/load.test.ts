@@ -3,7 +3,6 @@ import { categorySpending } from './categories';
 import {
   chooseMonths,
   loadBudget,
-  loadSampleData,
   type MonthChoice,
 } from './load';
 
@@ -112,18 +111,6 @@ describe('loading a budget', () => {
         categories: [{ name: 'Rent', fiSpending: 1400, leanFiSpending: 1000 }],
       },
     ]);
-  });
-
-  it('gives the sample data savings, a contribution and spending', () => {
-    const { accounts, categoryGroups, monthsNewestFirst } = loadSampleData();
-    const months = chooseMonths(monthsNewestFirst, 'current', '2026-12-24');
-    const monthlyFiSpending = categorySpending(categoryGroups, months, false)
-      .flatMap((g) => g.categories)
-      .reduce((sum, c) => sum + c.fiSpending, 0);
-
-    expect(accounts.map((a) => a.savingsBalance)).toEqual([15000, 2000, 0, 0]);
-    expect(accounts[0]?.settings.monthlyContribution).toBe(400);
-    expect(monthlyFiSpending).toBe(2535);
   });
 });
 

@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadPlan, savePlan } from '../../../storage/savedPlan';
@@ -96,7 +97,7 @@ it('returns to sample data when the sign-in has expired', async () => {
   await screen.findByText(/sign-in has expired/);
   screen.getByText(SAMPLE_FI);
   screen.getByRole('button', { name: 'Authorize with YNAB' });
-  expect(savedToken()).toBeUndefined();
+  await waitFor(() => expect(savedToken()).toBeUndefined());
 });
 
 it('goes back to sample data after logging out', async () => {
@@ -156,7 +157,7 @@ it('averages spending over the months chosen', async () => {
   openApp();
   await screen.findByText(/^Yearly spending: \$2,400\./);
 
-  fireEvent.change(screen.getByLabelText('Average spending over'), {
+  fireEvent.change(await screen.findByLabelText('Average spending over'), {
     target: { value: 'current' },
   });
   screen.getByText(/^Yearly spending: \$1,200\./);

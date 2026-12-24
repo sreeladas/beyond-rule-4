@@ -1,3 +1,4 @@
+import { UserIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { HouseholdPerson } from '../../../storage/savedPlan';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { DateField } from '@/components/DateField';
 import { Field } from '@/components/Field';
+import { HeaderButton } from '@/components/HeaderButton';
 import { usePlan } from '@/state/usePlan';
+import {
+  HouseholdContributions,
+  PersonContributions,
+  PersonPay,
+} from './Contributions';
 
 interface Row {
   id: number;
@@ -98,6 +105,12 @@ const PersonRow = ({ row, onChange, onRemove }: PersonRowProps) => {
           }
         />
       </div>
+      {row.isSaved && (
+        <>
+          <PersonPay name={person.name} />
+          <PersonContributions name={person.name} />
+        </>
+      )}
       {isConfirming ? (
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="mr-auto">Remove {displayName}?</span>
@@ -192,13 +205,14 @@ export const ProfileContent = () => (
       </DialogDescription>
     </DialogHeader>
     <PeopleEditor />
+    <HouseholdContributions />
   </DialogContent>
 );
 
 export const ProfileDialog = () => (
   <Dialog>
     <DialogTrigger asChild>
-      <Button variant="outline">Profile</Button>
+      <HeaderButton icon={UserIcon} label="Profile" />
     </DialogTrigger>
     <ProfileContent />
   </Dialog>

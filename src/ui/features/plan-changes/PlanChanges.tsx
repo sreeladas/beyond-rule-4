@@ -1,6 +1,6 @@
 import { ChevronDownIcon } from 'lucide-react';
 import { useId, useState } from 'react';
-import { hasStarted } from '../../../plan/assemblePlan';
+import { hasStarted, partStillAhead } from '../../../plan/assemblePlan';
 import type { HouseholdPerson, PlanChange } from '../../../storage/savedPlan';
 import { DateField } from '@/components/DateField';
 import { Field } from '@/components/Field';
@@ -11,14 +11,34 @@ import { formatShortMonth, todaysDate } from '@/format/dates';
 import { formatMoneyChange } from '@/format/money';
 import { usePlan } from '@/state/usePlan';
 import { ProfileContent } from '../profile/ProfileDialog';
+import { SwipeCard } from './SwipeCard';
 
 const LAST = '9999';
 
+// jsdom has no matchMedia.
+const isPhoneWidth = () =>
+  window.matchMedia?.('(width < 40rem)').matches ?? false;
+
 const STATES = [
   { state: 'on', label: 'On' },
-  { state: 'off', label: 'Off' },
   { state: 'compare', label: 'Compare' },
+  { state: 'off', label: 'Off' },
 ] as const;
+
+type ChangeState = PlanChange['state'];
+
+const CARD = 'grid gap-3 rounded-lg border border-l-4 px-3 py-2';
+
+const CARD_STYLES: Record<ChangeState, string> = {
+  on: 'border-l-primary bg-background',
+  compare: 'border-dashed border-l-primary bg-card',
+  off: 'bg-card text-muted-foreground',
+};
+
+const stateAfter = (state: ChangeState, steps = 1) => {
+  const index = STATES.findIndex((s) => s.state === state);
+  return STATES[(index + steps + STATES.length) % STATES.length]!;
+};
 
 const AMOUNTS = [
   {
@@ -272,9 +292,13 @@ const ChangeSummary = ({
   onToggle: () => void;
 }) => {
   const { currency } = usePlan();
-  const isIgnored = hasStarted(change, todaysDate());
-  const amounts = AMOUNTS.filter(({ key }) => change[key] !== 0).map(
-    ({ key, unit }) => `${formatMoneyChange(change[key], currency)}${unit}`,
+  const counted = partStillAhead(change, todaysDate());
+  const isIgnored = counted === undefined;
+  const next = stateAfter(change.state);
+  const stateLabel = stateAfter(change.state, 0).label;
+  const shown = counted ?? change;
+  const amounts = AMOUNTS.filter(({ key }) => shown[key] !== 0).map(
+    ({ key, unit }) => `${formatMoneyChange(shown[key], currency)}${unit}`,
   );
   const summary =
     amounts.length > 1
@@ -289,15 +313,24 @@ const ChangeSummary = ({
         what={isIgnored ? 'Not counted' : summary}
       />
       <div className="flex items-center justify-between gap-2">
+        <Button
+          variant="ghost"
+          size="xs"
+          className="-ml-2 text-muted-foreground sm:hidden"
+          aria-label={`${displayName(change)} is ${stateLabel}. Change to ${next.label}`}
+          onClick={() => onChange({ ...change, state: next.state })}
+        >
+          {stateLabel}
+        </Button>
         <div
           role="group"
           aria-label={`Use ${displayName(change)}`}
-          className="flex gap-1"
+          className="hidden gap-1 sm:flex"
         >
           {STATES.map(({ state, label }) => (
             <Button
               key={state}
-              variant={change.state === state ? 'default' : 'ghost'}
+              variant={change.state === state ? 'secondary' : 'ghost'}
               size="xs"
               aria-pressed={change.state === state}
               onClick={() => onChange({ ...change, state })}
@@ -348,7 +381,11 @@ const retirementRow = ({ name, retirementDate }: HouseholdPerson) =>
         {
           key: `retirement-${name}`,
           sortDate: retirementDate,
-          content: <RetirementSummary name={name} date={retirementDate} />,
+          content: (
+            <div className={`${CARD} ${CARD_STYLES.on}`}>
+              <RetirementSummary name={name} date={retirementDate} />
+            </div>
+          ),
         },
       ];
 
@@ -356,7 +393,7 @@ export const PlanChanges = () => {
   const { people, planChanges, dispatch } = usePlan();
   const headingId = useId();
   const contentId = useId();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(isPhoneWidth);
   const [draft, setDraft] = useState<PlanChange>();
   const [open, setOpen] = useState<{ id: string; sortDate: string }>();
 
@@ -380,6 +417,10 @@ export const PlanChanges = () => {
     const isSaved = change !== draft;
     const isOpen = !isSaved || open?.id === change.id;
     const onChange = isSaved ? updateSaved : updateDraft;
+    const isStarted = hasStarted(change, todaysDate());
+    const isIgnored = partStillAhead(change, todaysDate()) === undefined;
+    const next = stateAfter(change.state);
+    const previous = stateAfter(change.state, -1);
     return {
       key: change.id,
       // An open row keeps its place, so typing a new date doesn't move it.
@@ -389,7 +430,14 @@ export const PlanChanges = () => {
           ? open.sortDate
           : change.startDate,
       content: (
-        <>
+        <SwipeCard
+          className={`${CARD} ${CARD_STYLES[isIgnored ? 'off' : change.state]}`}
+          isSwipeable={!isOpen}
+          nextLabel={next.label}
+          previousLabel={previous.label}
+          onNext={() => onChange({ ...change, state: next.state })}
+          onPrevious={() => onChange({ ...change, state: previous.state })}
+        >
           {isSaved && (
             <ChangeSummary
               change={change}
@@ -404,9 +452,11 @@ export const PlanChanges = () => {
               }
             />
           )}
-          {isOpen && isSaved && hasStarted(change, todaysDate()) && (
+          {isOpen && isSaved && isStarted && (
             <p className="text-sm text-muted-foreground italic">
-              Already started, so it isn’t counted
+              {isIgnored
+                ? 'Already started, so it isn’t counted'
+                : 'Already started, so only the monthly amount counts, until it ends'}
             </p>
           )}
           {isOpen && (
@@ -421,7 +471,7 @@ export const PlanChanges = () => {
               }
             />
           )}
-        </>
+        </SwipeCard>
       ),
     };
   };
@@ -434,6 +484,7 @@ export const PlanChanges = () => {
 
   return (
     <section
+      id="plan-changes"
       aria-labelledby={headingId}
       className="mt-8 rounded-xl border bg-card"
     >
@@ -454,23 +505,22 @@ export const PlanChanges = () => {
             />
           </button>
         </h2>
-        <p
-          hidden={isCollapsed}
-          className="text-sm text-muted-foreground"
-        >
+        <p hidden={isCollapsed} className="text-sm text-muted-foreground">
           What will change your saving or spending later, such as buying a home
           or paying off a mortgage.
         </p>
       </div>
       <div id={contentId} hidden={isCollapsed} className="grid gap-3 p-3">
+        {planChanges.length > 0 && (
+          <p className="text-xs text-muted-foreground sm:hidden">
+            Swipe left for On → Compare → Off, right to go back.
+          </p>
+        )}
         <Dialog>
           {rows.length > 0 && (
             <ul className="grid gap-2">
               {rows.map(({ key, content }) => (
-                <li
-                  key={key}
-                  className="@container grid gap-3 rounded-lg border bg-background px-3 py-2"
-                >
+                <li key={key} className="@container">
                   {content}
                 </li>
               ))}

@@ -11,6 +11,7 @@ export const formatWholeMoney = (amount: number, currency: string) =>
     style: 'currency',
     currency,
     maximumFractionDigits: 0,
+    signDisplay: 'negative',
   }).format(amount);
 
 export const formatShortMoney = (amount: number, currency: string) =>

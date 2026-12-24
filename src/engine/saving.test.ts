@@ -65,6 +65,17 @@ describe('after one partner retires', () => {
     expect(result.neededFromSavings).toBeCloseTo(1000 - 500 * 0.6);
   });
 
+  it('counts a spending change from its first month', () => {
+    const events: EngineEvent[] = [
+      retires('A'),
+      { id: 'child', kind: 'spending', month: START + 2, annualAmount: 6000 },
+    ];
+    const saved = [1, 2].map(
+      (index) => byAccount(plan({ events }, index))['B tax-free'],
+    );
+    expect(saved).toEqual([2000, 1500]);
+  });
+
   it('keeps a partner with no take-home note saving as before', () => {
     const people = [
       { id: 'A', monthlyTakeHome: 0 },

@@ -1,8 +1,11 @@
+import { SettingsIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Field } from '@/components/Field';
+import { HeaderButton } from '@/components/HeaderButton';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -125,10 +128,25 @@ const AssumptionsEditor = () => {
   );
 };
 
+const ShowSetupSteps = () => {
+  const { dispatch } = usePlan();
+  return (
+    <DialogClose asChild>
+      <Button
+        variant="outline"
+        className="justify-self-start"
+        onClick={() => dispatch({ type: 'open-tour' })}
+      >
+        Show setup steps
+      </Button>
+    </DialogClose>
+  );
+};
+
 export const SettingsDialog = () => (
   <Dialog>
     <DialogTrigger asChild>
-      <Button variant="outline">Settings</Button>
+      <HeaderButton icon={SettingsIcon} label="Settings" />
     </DialogTrigger>
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
@@ -138,6 +156,7 @@ export const SettingsDialog = () => (
         </DialogDescription>
       </DialogHeader>
       <AssumptionsEditor />
+      <ShowSetupSteps />
     </DialogContent>
   </Dialog>
 );

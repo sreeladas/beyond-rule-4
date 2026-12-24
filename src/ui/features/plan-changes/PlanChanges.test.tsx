@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   loadPlan,
@@ -52,8 +47,7 @@ const click = (name: string) =>
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-const fiMonth = () =>
-  screen.getByRole('status', { hidden: true }).textContent;
+const fiMonth = () => screen.getByRole('status', { hidden: true }).textContent;
 const savedChanges = () => loadPlan().planChanges;
 
 beforeEach(() => {
@@ -95,6 +89,45 @@ it('leaves a change out of the FI date when it is off or compared', () => {
   expect(savedChanges()).toMatchObject([{ state: 'compare' }]);
 });
 
+const swipe = (distance: number, end = fireEvent.pointerUp) => {
+  const name = screen.getByText('Inheritance');
+  const touch = { pointerType: 'touch', isPrimary: true };
+  fireEvent.pointerDown(name, { ...touch, clientX: 200 });
+  fireEvent.pointerMove(name, { ...touch, clientX: 200 + distance });
+  end(name, { ...touch, clientX: 200 + distance });
+};
+
+const savedState = () => savedChanges()[0]!.state;
+
+it('cycles on, compare, off with left swipes and back with right swipes', () => {
+  show({ planChanges: [inheritance] });
+
+  const afterSwipes = [-80, -80, -80, 80].map((distance) => {
+    swipe(distance);
+    return savedState();
+  });
+  expect(afterSwipes).toEqual(['compare', 'off', 'on', 'off']);
+});
+
+it('ignores short swipes, scrolling and swipes on an open change', () => {
+  show({ planChanges: [inheritance] });
+
+  swipe(-40);
+  swipe(-80, fireEvent.pointerCancel);
+  click('Edit Inheritance');
+  swipe(-80);
+
+  expect(savedState()).toBe('on');
+});
+
+it('moves to the next state with a tap', () => {
+  show({ planChanges: [inheritance] });
+
+  click('Inheritance is On. Change to Compare');
+
+  expect(savedState()).toBe('compare');
+});
+
 it('says when a change is not counted, and asks before removing it', () => {
   show({ planChanges: [{ ...inheritance, startDate: '2026-12-23' }] });
   screen.getByText('Not counted');
@@ -108,6 +141,25 @@ it('says when a change is not counted, and asks before removing it', () => {
   expect(savedChanges()).toEqual([]);
 });
 
+it('shows the monthly amount of a change in progress as counted', () => {
+  show({
+    planChanges: [
+      {
+        ...inheritance,
+        startDate: '2026-10-01',
+        endDate: '2027-08-01',
+        monthlySavingChange: -500,
+      },
+    ],
+  });
+
+  expect(screen.queryByText('Not counted')).toBeNull();
+  screen.getByText(/500.*\/mo$/);
+
+  click('Edit Inheritance');
+  screen.getByText(/only the monthly amount counts/);
+});
+
 it('keeps Profile open while a retirement opened from the list is edited', () => {
   show({ people: [{ name: 'S', retirementDate: '2045-06-01' }] });
 
@@ -119,4 +171,14 @@ it('keeps Profile open while a retirement opened from the list is edited', () =>
   expect(loadPlan().people).toEqual([
     { name: 'Sam', retirementDate: '2046-06-01' },
   ]);
+});
+
+it('starts closed on a phone and opens on tap', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  show();
+  vi.unstubAllGlobals();
+  const heading = screen.getByRole('button', { name: 'Plan changes' });
+  expect(heading.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(heading);
+  expect(heading.getAttribute('aria-expanded')).toBe('true');
 });

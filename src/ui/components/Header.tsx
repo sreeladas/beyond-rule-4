@@ -1,13 +1,12 @@
+import { LogOutIcon } from 'lucide-react';
 import logo from '../../assets/favicon-96x96.png';
-import { startSignIn } from '../../ynab/signIn';
+import { authorize } from '../authorize';
 import { ProfileDialog } from '../features/profile/ProfileDialog';
 import { SettingsDialog } from '../features/settings/SettingsDialog';
 import { usePlan } from '../state/usePlan';
+import { HeaderButton } from './HeaderButton';
 import { ThemeSwitch } from './ThemeSwitch';
 import { Button } from './ui/button';
-
-const authorize = () =>
-  startSignIn(import.meta.env.CLIENT_ID, import.meta.env.APP_URL);
 
 export const Header = () => {
   const { token, dispatch } = usePlan();
@@ -20,18 +19,21 @@ export const Header = () => {
           <b className="italic">fast</b>FIRE<b className="italic">ward</b>
         </span>
       </h1>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1 sm:gap-2">
         <ProfileDialog />
         <SettingsDialog />
         {token ? (
-          <Button
-            variant="outline"
+          <HeaderButton
+            icon={LogOutIcon}
+            label="Log out"
             onClick={() => dispatch({ type: 'sign-out', expired: false })}
-          >
-            Log out
-          </Button>
+          />
         ) : (
-          <Button onClick={authorize}>Authorize with YNAB</Button>
+          <Button onClick={authorize}>
+            <span>
+              Authorize <span className="max-sm:hidden">with YNAB</span>
+            </span>
+          </Button>
         )}
         <ThemeSwitch />
       </div>
