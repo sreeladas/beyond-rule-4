@@ -54,7 +54,7 @@ it('shows how far along each goal is, and whether it is on track', () => {
   show({ people: [{ name: 'S', retirementDate: '2068-01-01' }] });
   goal(/^Coast FI, 5 years later\s*45%\s*On track$/);
   goal(/^Coast FI\s*32%\s*On track$/);
-  goal(/^Coast FI, 5 years earlier\s*23%\s*Behind$/);
+  goal(/^Coast FI, 5 years earlier\s*23%$/);
   goal(/^FI\s*2%\s*On track$/);
 });
 

@@ -1,4 +1,4 @@
-import { CircleCheckIcon, TriangleAlertIcon } from 'lucide-react';
+import { CircleCheckIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { Goal, GoalId } from '../../../results/goals';
 import { Button } from '../../components/ui/button';
@@ -50,14 +50,16 @@ const GoalDetails = ({ goal }: { goal: Goal }) => {
 
 const Pace = ({ isOnTrack }: { isOnTrack: boolean }) => (
   <span className="flex items-center gap-1">
-    {isOnTrack ? (
+    {isOnTrack && (
       <CircleCheckIcon className="size-4 text-emerald-600 dark:text-emerald-400" />
-    ) : (
-      <TriangleAlertIcon className="size-4 text-amber-600 dark:text-amber-400" />
     )}
     {isOnTrack ? 'On track' : 'Behind'}
   </span>
 );
+
+// Retiring 5 years early is a stretch, so being behind on it is expected.
+const showsPace = ({ id, isOnTrack }: Goal) =>
+  isOnTrack || (isOnTrack === false && id !== 'coast-five-years-earlier');
 
 const GoalScale = () => {
   const { forecast, currency } = usePlan();
@@ -131,9 +133,7 @@ const GoalScale = () => {
                   <span className="font-medium">
                     {percent(goal.shareReached)}
                   </span>
-                  {goal.isOnTrack !== undefined && (
-                    <Pace isOnTrack={goal.isOnTrack} />
-                  )}
+                  {showsPace(goal) && <Pace isOnTrack={!!goal.isOnTrack} />}
                 </span>
               </button>
             </HoverOrHoldTooltip>
