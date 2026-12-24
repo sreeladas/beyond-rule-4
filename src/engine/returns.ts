@@ -1,7 +1,6 @@
 export interface ReturnPath {
   label: string;
-  // Growth factor for each month after the start, after inflation.
-  factors: readonly number[];
+  monthlyRealGrowthFactors: readonly number[];
 }
 
 export interface ReturnModel {
@@ -18,7 +17,9 @@ export const steadyReturn = (
   months: number,
 ): ReturnPath => ({
   label,
-  factors: new Array<number>(months).fill((1 + annualReturn) ** (1 / 12)),
+  monthlyRealGrowthFactors: new Array<number>(months).fill(
+    (1 + annualReturn) ** (1 / 12),
+  ),
 });
 
 export const lowHighReturns = (annualReturn: number): ReturnModel => ({

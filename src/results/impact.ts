@@ -1,18 +1,15 @@
 import type { ReturnPath } from '../engine/returns';
 import { simulate } from '../engine/simulate';
 import { HOUSEHOLD, type EngineInput } from '../engine/types';
-import { fiTarget, longRunSpending } from './fi';
+import { afterTaxFiTarget, spendingAfterAllPlannedChanges } from './fi';
 import { fiMonth } from './milestones';
 
-// Months FI moves, or null when either plan never reaches it.
-const monthsBetween = (
+const monthsBetweenIfBothReached = (
   from: number | null,
   to: number | null,
 ): number | null => (from === null || to === null ? null : to - from);
 
-// Spends less and saves the difference. Once someone has retired, take-home pay
-// already turns lower spending into saving, and household contributions stop.
-export const monthsSoonerIfCut = (
+export const monthsSoonerIfCutAndSaved = (
   input: EngineInput,
   monthlyAmounts: number[],
   returns: ReturnPath,
@@ -32,13 +29,14 @@ export const monthsSoonerIfCut = (
         },
       ],
     };
-    return monthsBetween(fiMonth(simulate(cut, returns), cut), baseline);
+    return monthsBetweenIfBothReached(
+      fiMonth(simulate(cut, returns), cut),
+      baseline,
+    );
   });
 };
 
-// Raises what FI has to support and leaves saving alone, so one simulation
-// answers every amount.
-export const monthsLaterIfSpendingMore = (
+export const monthsLaterIfSpendingMoreAndSavingTheSame = (
   input: EngineInput,
   monthlyAmounts: number[],
   returns: ReturnPath,
@@ -46,7 +44,13 @@ export const monthsLaterIfSpendingMore = (
   const simulation = simulate(input, returns);
   const baseline = fiMonth(simulation, input);
   return monthlyAmounts.map((amount) => {
-    const target = fiTarget(input, longRunSpending(input) + amount * 12);
-    return monthsBetween(baseline, fiMonth(simulation, input, target));
+    const target = afterTaxFiTarget(
+      input,
+      spendingAfterAllPlannedChanges(input) + amount * 12,
+    );
+    return monthsBetweenIfBothReached(
+      baseline,
+      fiMonth(simulation, input, target),
+    );
   });
 };

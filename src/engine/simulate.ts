@@ -1,5 +1,5 @@
 import { Accounts } from './accounts';
-import { isJanuary, wholeYearsElapsed, type Month } from './month';
+import { isJanuary, completedPlanYears, type Month } from './month';
 import type { ReturnPath } from './returns';
 import { planSaving, retiredOwners, type SavingPlan } from './saving';
 import { livingCostRates, oneTimeRates } from './tax';
@@ -45,17 +45,21 @@ const applyOneTime = (
       owner: HOUSEHOLD,
       type: 'taxable' as const,
     };
-    const landed = accounts.deposit(owner, type, event.amount);
+    const landed = accounts.depositOverflowingToTaxable(
+      owner,
+      type,
+      event.amount,
+    );
     if (type === 'tax-deferred') {
-      accounts.deposit(
+      accounts.depositOverflowingToTaxable(
         owner,
         'tax-free',
-        landed * input.tax.taxDeferredDeduction,
+        landed * input.tax.marginalRateOnTaxDeferredDeductions,
       );
     }
     return [];
   }
-  const { unmet, usedTaxDeferred } = accounts.withdraw(
+  const { unmet, usedTaxDeferred } = accounts.withdrawCoveringTax(
     -event.amount,
     oneTimeRates(input.tax),
   );
@@ -97,7 +101,7 @@ export const simulate = (
 ): Simulation => {
   const accounts = new Accounts(input.accounts, input.room, input.inflation);
   const warnings: Warning[] = [];
-  const applyOneTimeEvents = (month: Month) => {
+  const applyOneTimeEventsDated = (month: Month) => {
     for (const event of input.events) {
       if (event.kind === 'one-time' && event.month === month) {
         warnings.push(...applyOneTime(input, accounts, event));
@@ -105,14 +109,12 @@ export const simulate = (
     }
   };
 
-  // The first row is today's balances, so only one-time events dated this month
-  // apply. Earlier ones are already in the balances.
-  applyOneTimeEvents(input.startMonth);
+  applyOneTimeEventsDated(input.startMonth);
   const rows = [toRow(input, input.startMonth, accounts)];
 
   for (let index = 1; index <= input.months; index++) {
     const month = input.startMonth + index;
-    const yearsElapsed = wholeYearsElapsed(index);
+    const yearsElapsed = completedPlanYears(index);
     accounts.startMonth(yearsElapsed);
     if (isJanuary(month)) {
       accounts.addRoom((room) => newRoom(input, room, month, yearsElapsed));
@@ -120,15 +122,15 @@ export const simulate = (
 
     const plan = planSaving(input, month, yearsElapsed);
     for (const { owner, type, amount } of plan.deposits) {
-      accounts.deposit(owner, type, amount);
+      accounts.depositOverflowingToTaxable(owner, type, amount);
     }
-    const { unmet } = accounts.withdraw(
-      plan.shortfall,
+    const { unmet } = accounts.withdrawCoveringTax(
+      plan.neededFromSavings,
       livingCostRates(input.tax),
     );
-    applyOneTimeEvents(month);
+    applyOneTimeEventsDated(month);
 
-    const factor = returns.factors[index - 1];
+    const factor = returns.monthlyRealGrowthFactors[index - 1];
     if (factor === undefined) {
       throw new Error(
         `Return path "${returns.label}" ends before ${input.months} months`,

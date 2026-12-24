@@ -1,11 +1,10 @@
 import type { ReturnPath } from '../engine/returns';
 import { simulate } from '../engine/simulate';
 import { HOUSEHOLD, type EngineInput } from '../engine/types';
-import { fiTarget, type Goals } from './fi';
+import { afterTaxFiTarget, type Goals } from './fi';
 import { lastEventIndex } from './milestones';
 
-// Changes the total and keeps its split between accounts.
-export const withMonthlyContribution = (
+export const withTotalMonthlyContribution = (
   input: EngineInput,
   total: number,
 ): EngineInput => {
@@ -33,8 +32,6 @@ export const withMonthlyContribution = (
   };
 };
 
-// The smallest monthly contribution, in whole dollars, that reaches FI by
-// retirement. Null when none does.
 export const minimumContribution = (
   input: EngineInput,
   goals: Goals,
@@ -44,24 +41,23 @@ export const minimumContribution = (
   if (deadline <= 0) {
     return null;
   }
-  const target = fiTarget(input);
+  const target = afterTaxFiTarget(input);
   const months = Math.max(deadline, lastEventIndex(input));
-  // How far above the target the plan stays, at its lowest point from the
-  // deadline to the last life event.
-  const margin = (contribution: number): number => {
+  const lowestMarginAfterDeadline = (contribution: number): number => {
     const { rows } = simulate(
-      { ...withMonthlyContribution(input, contribution), months },
+      { ...withTotalMonthlyContribution(input, contribution), months },
       returns,
     );
     return Math.min(...rows.slice(deadline).map((r) => r.afterTax - target));
   };
 
-  let low = { contribution: 0, margin: margin(0) };
+  let low = { contribution: 0, margin: lowestMarginAfterDeadline(0) };
   if (low.margin >= 0) {
     return 0;
   }
-  const most = target / (1 - input.tax.taxDeferredWithdrawal) / 12;
-  let high = { contribution: most, margin: margin(most) };
+  const most =
+    target / (1 - input.tax.averageRateOnTaxDeferredWithdrawals) / 12;
+  let high = { contribution: most, margin: lowestMarginAfterDeadline(most) };
   if (high.margin < 0) {
     return null;
   }
@@ -70,7 +66,10 @@ export const minimumContribution = (
     if (contribution <= low.contribution || contribution >= high.contribution) {
       return;
     }
-    const tried = { contribution, margin: margin(contribution) };
+    const tried = {
+      contribution,
+      margin: lowestMarginAfterDeadline(contribution),
+    };
     if (tried.margin >= 0) {
       high = tried;
     } else {
@@ -79,8 +78,8 @@ export const minimumContribution = (
   };
   const width = () => high.contribution - low.contribution;
 
-  // Close to a straight line, so guess along it and then test a dollar to the
-  // other side. Room limits bend the line; halving covers the worst of that.
+  // Margin rises almost in a straight line, so interpolate and then probe a dollar
+  // to the other side. Halve when room limits bend the line too much for that.
   while (width() > 1) {
     const before = width();
     const guess =
@@ -92,5 +91,5 @@ export const minimumContribution = (
     }
   }
   const dollars = Math.ceil(low.contribution);
-  return margin(dollars) >= 0 ? dollars : dollars + 1;
+  return lowestMarginAfterDeadline(dollars) >= 0 ? dollars : dollars + 1;
 };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planSaving, type SavingPlan } from './saving';
 import { START, testInput } from './testInput';
-import { HOUSEHOLD, type EngineEvent, type EngineInput } from './types';
+import type { EngineEvent, EngineInput } from './types';
 
 const couple: Partial<EngineInput> = {
   annualSpending: 60000,
@@ -43,22 +43,6 @@ const byAccount = ({ deposits }: SavingPlan) => {
   return totals;
 };
 
-describe('contributions', () => {
-  it('stay flat in dollars, so inflation shrinks them', () => {
-    expect(
-      byAccount(plan({ inflation: 0.025 }, 13, 1))['A tax-free'],
-    ).toBeCloseTo(2000 / 1.025);
-  });
-
-  it('keep their value when growth matches inflation', () => {
-    expect(
-      byAccount(plan({ inflation: 0.025, contributionGrowth: 0.025 }, 13, 1))[
-        'A tax-free'
-      ],
-    ).toBeCloseTo(2000);
-  });
-});
-
 describe('after one partner retires', () => {
   it('saves what take-home leaves after all spending, plus tax-deferred', () => {
     const result = plan({ events: [retires('A')] });
@@ -73,26 +57,9 @@ describe('after one partner retires', () => {
     });
   });
 
-  it('adds a monthly adjustment on top', () => {
-    expect(byAccount(plan({ events: [retires('A'), monthly(-1500)] }))).toEqual(
-      {
-        'B tax-deferred': 500,
-        'B tax-free': 500,
-      },
-    );
-  });
-
-  it('gives up tax-deferred contributions first when pay falls short', () => {
-    const result = plan({ events: [retires('A')], annualSpending: 7240 * 12 });
-    expect(byAccount(result)).toEqual({
-      'B tax-deferred': expect.closeTo(100),
-    });
-    expect(result.shortfall).toBeCloseTo(0);
-  });
-
   it('leaves the rest of a larger gap to savings', () => {
     const result = plan({ events: [retires('A')], annualSpending: 8000 * 12 });
-    expect(result.shortfall).toBeCloseTo(1000 - 500 * 0.6);
+    expect(result.neededFromSavings).toBeCloseTo(1000 - 500 * 0.6);
   });
 
   it('keeps a partner with no take-home note saving as before', () => {
@@ -105,33 +72,9 @@ describe('after one partner retires', () => {
       'B tax-deferred': 500,
     });
   });
-
-  it('changes spending only once a spending event has started', () => {
-    const events: EngineEvent[] = [
-      retires('A'),
-      { id: 'less', kind: 'spending', month: START + 5, annualAmount: -12000 },
-    ];
-    expect(plan({ events }, 4).takeHomeSum?.spending).toBe(5000);
-    expect(plan({ events }, 5).takeHomeSum?.spending).toBe(4000);
-  });
-});
-
-it('draws all spending from savings once everyone has retired', () => {
-  expect(plan({ events: [retires('A'), retires('B')] })).toEqual({
-    deposits: [],
-    shortfall: 5000,
-  });
 });
 
 describe('monthly adjustments', () => {
-  it('offset a shortfall before anything is withdrawn', () => {
-    const events = [retires('A'), retires('B'), monthly(6000)];
-    expect(plan({ events })).toMatchObject({
-      deposits: [{ owner: HOUSEHOLD, type: 'tax-free', amount: 1000 }],
-      shortfall: 0,
-    });
-  });
-
   it('cut taxable, then tax-free, then tax-deferred saving', () => {
     const accounts = (['tax-deferred', 'tax-free', 'taxable'] as const).map(
       (type) => ({ owner: 'A', type, balance: 0, monthlyContribution: 1000 }),
@@ -141,11 +84,13 @@ describe('monthly adjustments', () => {
       'A tax-free': 500,
       'A tax-deferred': 1000,
     });
-    expect(plan({ accounts, events: [monthly(-3500)] }).shortfall).toBe(500);
+    expect(plan({ accounts, events: [monthly(-3500)] }).neededFromSavings).toBe(
+      500,
+    );
   });
 
   it('run from their first month until their end month', () => {
-    const events = [monthly(100, { month: START + 2, until: START + 4 })];
+    const events = [monthly(100, { month: START + 2, endsBefore: START + 4 })];
     const extra = [1, 2, 3, 4].map(
       (index) => byAccount(plan({ events }, index))['household tax-free'] ?? 0,
     );

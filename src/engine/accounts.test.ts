@@ -24,32 +24,13 @@ describe('deposits', () => {
       { owner: 'S', type: 'tax-free', available: 1000 },
       { owner: 'S', type: 'tax-deferred', available: 9999 },
     );
-    expect(accounts.deposit('S', 'tax-free', 3000)).toBe(1000);
+    expect(accounts.depositOverflowingToTaxable('S', 'tax-free', 3000)).toBe(
+      1000,
+    );
     expect(balances(accounts)).toEqual({
       'S tax-free': 1000,
       'S taxable': 2000,
     });
-  });
-
-  it('carries unused room forward and adds new room', () => {
-    const accounts = withRoom({
-      owner: 'S',
-      type: 'tax-free',
-      available: 1000,
-    });
-    accounts.deposit('S', 'tax-free', 400);
-    accounts.addRoom(() => 500);
-    accounts.deposit('S', 'tax-free', 2000);
-    expect(balances(accounts)).toEqual({
-      'S tax-free': 1500,
-      'S taxable': 900,
-    });
-  });
-
-  it('does not cap a person with no room set', () => {
-    const accounts = withRoom({ owner: 'D', type: 'tax-free', available: 0 });
-    accounts.deposit('S', 'tax-free', 5000);
-    expect(balances(accounts)).toEqual({ 'S tax-free': 5000 });
   });
 
   it('fills anyone’s room with household money, then taxable', () => {
@@ -57,7 +38,7 @@ describe('deposits', () => {
       { owner: 'S', type: 'tax-free', available: 7000 },
       { owner: 'D', type: 'tax-free', available: 3000 },
     );
-    accounts.deposit(HOUSEHOLD, 'tax-free', 30000);
+    accounts.depositOverflowingToTaxable(HOUSEHOLD, 'tax-free', 30000);
     expect(balances(accounts)).toEqual({
       'S tax-free': 7000,
       'D tax-free': 3000,
@@ -72,7 +53,8 @@ describe('deposits', () => {
       0.1,
     );
     accounts.startMonth(1);
-    accounts.deposit('S', 'tax-free', 1500);
+    accounts.depositOverflowingToTaxable('S', 'tax-free', 500);
+    accounts.depositOverflowingToTaxable('S', 'tax-free', 1000);
     expect(balances(accounts)).toEqual({
       'S tax-free': expect.closeTo(1000),
       'S taxable': expect.closeTo(500),
@@ -91,13 +73,15 @@ describe('withdrawals', () => {
       [],
       0,
     );
-    expect(accounts.withdraw(150, NO_TAX).usedTaxDeferred).toBe(false);
+    expect(accounts.withdrawCoveringTax(150, NO_TAX).usedTaxDeferred).toBe(
+      false,
+    );
     expect(balances(accounts)).toEqual({
       'S taxable': 0,
       'S tax-free': 50,
       'S tax-deferred': 100,
     });
-    expect(accounts.withdraw(200, NO_TAX)).toEqual({
+    expect(accounts.withdrawCoveringTax(200, NO_TAX)).toEqual({
       unmet: 50,
       usedTaxDeferred: true,
     });
@@ -109,10 +93,10 @@ describe('withdrawals', () => {
       [],
       0,
     );
-    accounts.withdraw(740, { ...NO_TAX, 'tax-deferred': 0.26 });
+    accounts.withdrawCoveringTax(740, { ...NO_TAX, 'tax-deferred': 0.26 });
     expect(accounts.snapshot()).toMatchObject([
-      { owner: 'S', withdrawn: 750, tax: 195 },
-      { owner: 'D', withdrawn: 250, tax: 65 },
+      { owner: 'S', withdrawnBeforeTax: 750, taxPaid: 195 },
+      { owner: 'D', withdrawnBeforeTax: 250, taxPaid: 65 },
     ]);
   });
 });

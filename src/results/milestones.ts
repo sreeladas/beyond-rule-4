@@ -2,15 +2,14 @@ import type { Month } from '../engine/month';
 import type { ReturnPath } from '../engine/returns';
 import type { EngineInput, MonthRow, Simulation } from '../engine/types';
 import {
-  beforeTax,
-  coastShares,
-  fiTarget,
-  leanFiTarget,
+  balanceNeededBeforeTax,
+  shareOfTargetNeededToCoast,
+  afterTaxFiTarget,
+  afterTaxLeanFiTarget,
   type Goals,
 } from './fi';
 
 export type MilestoneId =
-  | 'tenth-fi'
   | 'half-fi'
   | 'lean-fi'
   | 'flex-fi'
@@ -24,12 +23,11 @@ export type MilestoneId =
 
 export interface Milestone {
   id: MilestoneId;
-  month: Month | null; // null when never reached
+  month: Month | null;
   netWorth: number | null;
 }
 
 const FI_SHARES = [
-  ['tenth-fi', 0.1],
   ['half-fi', 0.5],
   ['flex-fi', 0.8],
   ['fi', 1],
@@ -41,23 +39,20 @@ const FIVE_YEARS = 60;
 
 export const lastEventIndex = (input: EngineInput): number =>
   input.events.reduce((last, e) => {
-    const end = e.kind === 'monthly' ? (e.until ?? e.month) : e.month;
+    const end = e.kind === 'monthly' ? (e.endsBefore ?? e.month) : e.month;
     return Math.max(last, end - input.startMonth);
   }, 0);
 
-// The first month a goal is reached and then stays reached through the last life
-// event, so a later down payment can undo it. After that event only spending in
-// retirement brings savings down, which doesn't undo it.
-export const reachedRow = (
+export const firstRowReachedAndKeptThroughLastEvent = (
   { rows }: Simulation,
   input: EngineInput,
   isReached: (row: MonthRow, index: number) => boolean,
 ): MonthRow | null => {
-  const settled = Math.min(lastEventIndex(input), rows.length - 1);
-  if (!isReached(rows[settled]!, settled)) {
-    return rows.find((row, i) => i > settled && isReached(row, i)) ?? null;
+  const lastEventRow = Math.min(lastEventIndex(input), rows.length - 1);
+  if (!isReached(rows[lastEventRow]!, lastEventRow)) {
+    return rows.find((row, i) => i > lastEventRow && isReached(row, i)) ?? null;
   }
-  let first = settled;
+  let first = lastEventRow;
   while (first > 0 && isReached(rows[first - 1]!, first - 1)) {
     first--;
   }
@@ -67,16 +62,20 @@ export const reachedRow = (
 export const fiMonth = (
   simulation: Simulation,
   input: EngineInput,
-  target = fiTarget(input),
+  target = afterTaxFiTarget(input),
 ): Month | null =>
-  reachedRow(simulation, input, (row) => row.afterTax >= target)?.month ?? null;
+  firstRowReachedAndKeptThroughLastEvent(
+    simulation,
+    input,
+    (row) => row.afterTax >= target,
+  )?.month ?? null;
 
 const principalByRow = ({ rows }: Simulation): number[] => {
   let principal = rows[0]!.total;
   return rows.map((row, i) => {
     if (i > 0) {
       principal += row.accounts.reduce(
-        (sum, a) => sum + a.deposited - a.withdrawn,
+        (sum, a) => sum + a.deposited - a.withdrawnBeforeTax,
         0,
       );
     }
@@ -90,16 +89,20 @@ export const milestones = (
   goals: Goals,
   returns: ReturnPath,
 ): Milestone[] => {
-  const target = fiTarget(input);
+  const target = afterTaxFiTarget(input);
   const reached = (
     id: MilestoneId,
     isReached: (row: MonthRow, index: number) => boolean,
   ): Milestone => {
-    const row = reachedRow(simulation, input, isReached);
+    const row = firstRowReachedAndKeptThroughLastEvent(
+      simulation,
+      input,
+      isReached,
+    );
     return { id, month: row?.month ?? null, netWorth: row?.total ?? null };
   };
   const coast = (id: MilestoneId, retirementMonth: Month): Milestone => {
-    const shares = coastShares(
+    const shares = shareOfTargetNeededToCoast(
       returns,
       retirementMonth - input.startMonth,
       simulation.rows.length,
@@ -112,7 +115,10 @@ export const milestones = (
     ...FI_SHARES.map(([id, share]) =>
       reached(id, (row) => row.afterTax >= target * share),
     ),
-    reached('lean-fi', (row) => row.afterTax >= leanFiTarget(input, goals)),
+    reached(
+      'lean-fi',
+      (row) => row.afterTax >= afterTaxLeanFiTarget(input, goals),
+    ),
     coast('coast', goals.retirementMonth),
     coast('coast-5-years-earlier', goals.retirementMonth - FIVE_YEARS),
     coast('coast-5-years-later', goals.retirementMonth + FIVE_YEARS),
@@ -129,23 +135,22 @@ export interface FiNumbers {
   coast: number;
 }
 
-// What each goal takes today, before tax.
-export const fiNumbersToday = (
+export const balancesNeededToday = (
   simulation: Simulation,
   input: EngineInput,
   goals: Goals,
   returns: ReturnPath,
 ): FiNumbers => {
   const today = simulation.rows[0]!;
-  const fi = beforeTax(fiTarget(input), today);
-  const [coastShare = 1] = coastShares(
+  const fi = balanceNeededBeforeTax(afterTaxFiTarget(input), today);
+  const [coastShare = 1] = shareOfTargetNeededToCoast(
     returns,
     goals.retirementMonth - input.startMonth,
     1,
   );
   return {
     fi,
-    leanFi: beforeTax(leanFiTarget(input, goals), today),
+    leanFi: balanceNeededBeforeTax(afterTaxLeanFiTarget(input, goals), today),
     coast: fi * coastShare,
   };
 };

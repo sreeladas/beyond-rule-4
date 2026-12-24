@@ -20,8 +20,6 @@ export interface Withdrawal {
   usedTaxDeferred: boolean;
 }
 
-// Balances in today's dollars; room in dollars of its own time, because that is
-// how contribution limits are set.
 export class Accounts {
   private readonly accounts: AccountMonth[] = [];
   private readonly rooms: Room[];
@@ -42,8 +40,8 @@ export class Accounts {
     this.yearsElapsed = yearsElapsed;
     for (const account of this.accounts) {
       account.deposited = 0;
-      account.withdrawn = 0;
-      account.tax = 0;
+      account.withdrawnBeforeTax = 0;
+      account.taxPaid = 0;
     }
   }
 
@@ -53,42 +51,45 @@ export class Accounts {
     }
   }
 
-  // Anything over the room goes to taxable, never to another registered type.
-  // Returns how much landed in the type asked for.
-  deposit(owner: string, type: TaxType, amount: number): number {
+  depositOverflowingToTaxable(
+    owner: string,
+    type: TaxType,
+    amount: number,
+  ): number {
     if (type === 'taxable') {
       this.add(owner, type, amount);
       return amount;
     }
     const rooms = this.roomsFor(owner, type);
-    if (rooms.length === 0) {
+    const isUncapped = rooms.length === 0;
+    if (isUncapped) {
       this.add(owner, type, amount);
       return amount;
     }
     const yearsElapsed = this.yearsElapsed;
     let remaining = amount;
     for (const room of rooms) {
-      const available = inTodaysDollars(
+      const availableInTodaysDollars = inTodaysDollars(
         room.available,
         yearsElapsed,
         this.inflation,
       );
-      const used = Math.min(available, remaining);
+      const used = Math.min(availableInTodaysDollars, remaining);
       if (used <= 0) {
         continue;
       }
-      room.available -= used * (room.available / available);
+      room.available -= used * (room.available / availableInTodaysDollars);
       this.add(room.owner, type, used);
       remaining -= used;
     }
     if (remaining > 0) {
       this.add(owner, 'taxable', remaining);
     }
-    return amount - remaining;
+    const depositedWithinRoom = amount - remaining;
+    return depositedWithinRoom;
   }
 
-  // Takes enough extra from each account to cover the tax on it.
-  withdraw(amount: number, rates: WithdrawalRates): Withdrawal {
+  withdrawCoveringTax(amount: number, rates: WithdrawalRates): Withdrawal {
     let unmet = amount;
     let usedTaxDeferred = false;
     for (const type of WITHDRAWAL_ORDER) {
@@ -104,8 +105,8 @@ export class Accounts {
       for (const account of funded) {
         const share = taken * (account.balance / pool);
         account.balance -= share;
-        account.withdrawn += share;
-        account.tax += share * rates[type];
+        account.withdrawnBeforeTax += share;
+        account.taxPaid += share * rates[type];
       }
       unmet = taken === pool ? unmet - taken * keptShare : 0;
       usedTaxDeferred ||= type === 'tax-deferred';
@@ -148,8 +149,8 @@ export class Accounts {
       type,
       balance: 0,
       deposited: 0,
-      withdrawn: 0,
-      tax: 0,
+      withdrawnBeforeTax: 0,
+      taxPaid: 0,
     };
     this.accounts.push(created);
     return created;

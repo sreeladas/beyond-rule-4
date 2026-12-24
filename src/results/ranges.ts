@@ -5,7 +5,6 @@ import type { EngineEvent, EngineInput } from '../engine/types';
 import { HORIZON_MONTHS } from './fi';
 import { fiMonth } from './milestones';
 
-// Null means FI is never reached.
 export interface MonthRange {
   earliest: Month | null;
   expected: Month | null;
@@ -50,9 +49,7 @@ export const fiRange = (input: EngineInput, model: ReturnModel): MonthRange => {
   return { earliest: lowest, expected, latest: highest };
 };
 
-// How many months later FI comes with these life events added, compared on the
-// same returns. Negative is sooner. Null when the plan never reaches FI anyway.
-export const eventDelay = (
+export const monthsFiIsDelayedBy = (
   input: EngineInput,
   events: EngineEvent[],
   model: ReturnModel,

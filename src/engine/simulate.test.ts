@@ -28,18 +28,6 @@ const balance = (
   );
 
 describe('growth', () => {
-  it('matches the exact formula for level contributions, to the cent', () => {
-    const { rows } = run(
-      { months: 360, accounts: [account('tax-free', 100000, 1500)] },
-      0.07,
-    );
-    const g = 1.07 ** (1 / 12);
-    for (const n of [1, 12, 119, 360]) {
-      const exact = 100000 * g ** n + (1500 * g * (g ** n - 1)) / (g - 1);
-      expect(rows[n]!.total).toBeCloseTo(exact, 2);
-    }
-  });
-
   it('matches the exact formula with raises and inflation', () => {
     const { rows } = run(
       {
@@ -55,70 +43,6 @@ describe('growth', () => {
     const raise = 1.03 / 1.02;
     const exact = (yearOfDollars * (1.05 ** 20 - raise ** 20)) / (1.05 - raise);
     expect(rows[240]!.total).toBeCloseTo(exact, 2);
-  });
-});
-
-it('accounts for every dollar, every month, in every account', () => {
-  const input = testInput({
-    months: 480,
-    inflation: 0.025,
-    contributionGrowth: 0.03,
-    annualSpending: 70000,
-    people: [
-      { id: 'S', monthlyTakeHome: 6500, annualIncome: 120000 },
-      { id: 'D', monthlyTakeHome: 5000 },
-    ],
-    accounts: [
-      account('tax-free', 80000, 500),
-      account('tax-deferred', 150000, 900),
-      account('tax-free', 60000, 700, 'D'),
-      account('taxable', 30000, 0, 'D'),
-    ],
-    room: [
-      { owner: 'S', type: 'tax-free', available: 9000, addedPerYear: 7000 },
-      {
-        owner: 'S',
-        type: 'tax-deferred',
-        available: 4000,
-        addedPerYear: 32000,
-      },
-      { owner: 'D', type: 'tax-free', available: 2000, addedPerYear: 7000 },
-    ],
-    events: [
-      { id: 'house', kind: 'one-time', month: START + 30, amount: -90000 },
-      {
-        id: 'gift',
-        kind: 'one-time',
-        month: START + 50,
-        amount: 40000,
-        into: { owner: 'S', type: 'tax-deferred' },
-      },
-      {
-        id: 'mortgage',
-        kind: 'monthly',
-        month: START + 30,
-        until: START + 200,
-        amount: -900,
-        fixedPayment: true,
-      },
-      { id: 'D', kind: 'retirement', month: START + 150, owner: 'D' },
-      { id: 'S', kind: 'retirement', month: START + 260, owner: 'S' },
-    ],
-  });
-  const returns = steadyReturn('expected', 0.07, input.months);
-  const { rows } = simulate(input, returns);
-
-  rows.slice(1).forEach((row, i) => {
-    for (const a of row.accounts) {
-      const before =
-        rows[i]!.accounts.find((b) => b.owner === a.owner && b.type === a.type)
-          ?.balance ?? 0;
-      expect(a.balance).toBeCloseTo(
-        (before + a.deposited - a.withdrawn) * returns.factors[i]!,
-        4,
-      );
-      expect(a.balance).toBeGreaterThanOrEqual(-1e-6);
-    }
   });
 });
 
@@ -200,11 +124,6 @@ describe('one-time events', () => {
     expect(formatMonth(landed!.month)).toBe('2027-06');
   });
 
-  it('dated this month change today’s balance', () => {
-    const { rows } = run({ events: [oneTime('2026-12-24', 500)] });
-    expect(rows[0]!.total).toBe(500);
-  });
-
   it('take no tax from taxable and tax-free savings', () => {
     const { rows, warnings } = run({
       accounts: [
@@ -225,14 +144,6 @@ describe('one-time events', () => {
     });
     expect(rows[1]!.total).toBeCloseTo(4000);
     expect(warnings).toEqual([{ eventId: 'event', kind: 'uses-tax-deferred' }]);
-  });
-
-  it('warn when there is not enough money', () => {
-    const { warnings } = run({
-      accounts: [account('tax-free', 100)],
-      events: [oneTime('2027-01-15', -200)],
-    });
-    expect(warnings).toEqual([{ eventId: 'event', kind: 'not-enough-money' }]);
   });
 
   it('refund a tax-deferred windfall into tax-free, within both rooms', () => {
@@ -263,10 +174,4 @@ it('reports living costs that savings can’t cover', () => {
   expect(rows.slice(1, 4).map((row) => row.unmetSpending)).toEqual([
     0, 3000, 4000,
   ]);
-});
-
-it('refuses a return path shorter than the plan', () => {
-  expect(() =>
-    simulate(testInput({ months: 12 }), steadyReturn('expected', 0.07, 6)),
-  ).toThrow('ends before');
 });

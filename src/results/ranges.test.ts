@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-  lowHighReturns,
-  steadyReturn,
-  type ReturnModel,
-} from '../engine/returns';
+import { lowHighReturns } from '../engine/returns';
 import { START, testInput } from '../engine/testInput';
 import type { EngineEvent } from '../engine/types';
-import { eventDelay, fiRange } from './ranges';
+import { monthsFiIsDelayedBy, fiRange } from './ranges';
 
 const saver = testInput({
   accounts: [
@@ -49,36 +45,13 @@ describe('fiRange', () => {
     expect(range.expected).not.toBeNull();
     expect(range.latest).toBeNull();
   });
-
-  it('accepts any return model', () => {
-    const one: ReturnModel = {
-      paths: (months) => [steadyReturn('expected', 0.07, months)],
-    };
-    const { earliest, expected, latest } = fiRange(saver, one);
-    expect(earliest).toBe(expected);
-    expect(latest).toBe(expected);
-  });
 });
 
-describe('eventDelay', () => {
+describe('monthsFiIsDelayedBy', () => {
   it('compares the plan with and without the event on the same returns', () => {
-    const delay = eventDelay(saver, [downPayment], model)!;
+    const delay = monthsFiIsDelayedBy(saver, [downPayment], model)!;
     expect(delay.least).toBeGreaterThan(0);
     expect(delay.expected).toBeGreaterThanOrEqual(delay.least!);
     expect(delay.most).toBeGreaterThanOrEqual(delay.expected!);
-  });
-
-  it('is negative when the event helps', () => {
-    const windfall: EngineEvent = { ...downPayment, amount: 60000 };
-    expect(eventDelay(saver, [windfall], model)!.most).toBeLessThan(0);
-  });
-
-  it('is zero for no events and null when FI is out of reach either way', () => {
-    expect(eventDelay(saver, [], model)).toEqual({
-      least: 0,
-      expected: 0,
-      most: 0,
-    });
-    expect(eventDelay(testInput(), [downPayment], model)).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { inTodaysDollars, type Month } from './month';
 import {
   HOUSEHOLD,
   type EngineInput,
+  type Person,
   type TakeHomeSum,
   type TaxType,
 } from './types';
@@ -15,8 +16,7 @@ export interface Deposit {
 
 export interface SavingPlan {
   deposits: Deposit[];
-  // Living costs that pay and contributions don't cover, after tax.
-  shortfall: number;
+  neededFromSavings: number;
   takeHomeSum?: TakeHomeSum;
 }
 
@@ -51,7 +51,7 @@ const monthlyAdjustment = (
     if (
       e.kind !== 'monthly' ||
       e.month > month ||
-      (e.until !== undefined && month >= e.until)
+      (e.endsBefore !== undefined && month >= e.endsBefore)
     ) {
       return sum;
     }
@@ -63,59 +63,60 @@ const monthlyAdjustment = (
     );
   }, 0);
 
-// Take-home pay covers all household spending. What is left is saved on top of
-// tax-deferred contributions, split like each person's other saving. A gap comes
-// out of tax-deferred contributions first, which are pre-tax, so giving up $1 of
-// them only frees part of a dollar to spend.
-const retirementPhase = (
+const hasTakeHome = (person: Person): boolean =>
+  (person.monthlyTakeHome ?? 0) > 0;
+
+const planSavingAfterARetirement = (
   input: EngineInput,
   month: Month,
   retired: Set<string>,
   contributions: Deposit[],
-  realPay: (amount: number) => number,
+  payInTodaysDollars: (amount: number) => number,
 ): SavingPlan => {
   const spending = monthlySpending(input, month);
   const working = input.people.filter((p) => !retired.has(p.id));
   if (working.length === 0) {
-    return { deposits: [], shortfall: spending };
+    return { deposits: [], neededFromSavings: spending };
   }
 
-  const earners = working.filter((p) => p.monthlyTakeHome > 0);
+  const earners = working.filter((p) => hasTakeHome(p));
   const contributionsOf = (id: string) =>
     contributions.filter((d) => d.owner === id);
   const unchanged = working
-    .filter((p) => p.monthlyTakeHome <= 0)
+    .filter((p) => !hasTakeHome(p))
     .flatMap((p) => contributionsOf(p.id));
   if (earners.length === 0) {
-    return { deposits: unchanged, shortfall: 0 };
+    return { deposits: unchanged, neededFromSavings: 0 };
   }
 
   const taxDeferred = earners
     .flatMap((p) => contributionsOf(p.id))
     .filter((d) => d.type === 'tax-deferred');
   const takeHome = earners.reduce(
-    (sum, p) => sum + realPay(p.monthlyTakeHome),
+    (sum, p) => sum + payInTodaysDollars(p.monthlyTakeHome ?? 0),
     0,
   );
   const takeHomeSum = { takeHome, spending, taxDeferred: total(taxDeferred) };
   const surplus = takeHome - spending;
 
   if (surplus < 0) {
-    const spendableShare = 1 - input.tax.taxDeferredDeduction;
+    const spendablePerDollarGivenUp =
+      1 - input.tax.marginalRateOnTaxDeferredDeductions;
     const offered = total(taxDeferred);
-    const givenUp = Math.min(offered, -surplus / spendableShare);
+    const givenUp = Math.min(offered, -surplus / spendablePerDollarGivenUp);
     return {
       deposits: [
         ...unchanged,
         ...(offered > 0 ? scale(taxDeferred, 1 - givenUp / offered) : []),
       ],
-      shortfall: -surplus - givenUp * spendableShare,
+      neededFromSavings: -surplus - givenUp * spendablePerDollarGivenUp,
       takeHomeSum,
     };
   }
 
   const fromSurplus = earners.flatMap((p) => {
-    const share = (surplus * realPay(p.monthlyTakeHome)) / takeHome;
+    const share =
+      (surplus * payInTodaysDollars(p.monthlyTakeHome ?? 0)) / takeHome;
     const other = contributionsOf(p.id).filter(
       (d) => d.type !== 'tax-deferred',
     );
@@ -125,7 +126,7 @@ const retirementPhase = (
   });
   return {
     deposits: [...unchanged, ...taxDeferred, ...fromSurplus],
-    shortfall: 0,
+    neededFromSavings: 0,
     takeHomeSum,
   };
 };
@@ -150,7 +151,7 @@ export const planSaving = (
   month: Month,
   yearsElapsed: number,
 ): SavingPlan => {
-  const realPay = (amount: number) =>
+  const payInTodaysDollars = (amount: number) =>
     inTodaysDollars(
       amount * (1 + input.contributionGrowth) ** yearsElapsed,
       yearsElapsed,
@@ -161,16 +162,23 @@ export const planSaving = (
     .map(({ owner, type, monthlyContribution }) => ({
       owner,
       type,
-      amount: realPay(monthlyContribution),
+      amount: payInTodaysDollars(monthlyContribution),
     }));
 
   const retired = retiredOwners(input, month);
   const plan: SavingPlan =
     retired.size === 0
-      ? { deposits: contributions, shortfall: 0 }
-      : retirementPhase(input, month, retired, contributions, realPay);
+      ? { deposits: contributions, neededFromSavings: 0 }
+      : planSavingAfterARetirement(
+          input,
+          month,
+          retired,
+          contributions,
+          payInTodaysDollars,
+        );
 
-  const net = monthlyAdjustment(input, month, yearsElapsed) - plan.shortfall;
+  const net =
+    monthlyAdjustment(input, month, yearsElapsed) - plan.neededFromSavings;
   if (net >= 0) {
     return {
       ...plan,
@@ -181,9 +189,9 @@ export const planSaving = (
               { owner: HOUSEHOLD, type: 'tax-free', amount: net },
             ]
           : plan.deposits,
-      shortfall: 0,
+      neededFromSavings: 0,
     };
   }
   const { deposits, uncovered } = reduceDeposits(plan.deposits, -net);
-  return { ...plan, deposits, shortfall: uncovered };
+  return { ...plan, deposits, neededFromSavings: uncovered };
 };
