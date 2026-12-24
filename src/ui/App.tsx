@@ -1,16 +1,13 @@
-import { ThemeSwitch } from './components/ThemeSwitch';
+import { Header } from './components/Header';
+import { BudgetPicker } from './features/budget/BudgetPicker';
 import { FiDates } from './features/summary/FiDates';
-import { ProfileDialog } from './features/profile/ProfileDialog';
 
 export const App = () => (
-  <main className="mx-auto max-w-5xl p-6">
-    <header className="flex items-center justify-between gap-4">
-      <h1 className="text-2xl font-semibold">fastFIREward</h1>
-      <div className="flex gap-2">
-        <ProfileDialog />
-        <ThemeSwitch />
-      </div>
-    </header>
-    <FiDates />
-  </main>
+  <>
+    <Header />
+    <main className="mx-auto max-w-5xl px-6 pb-6">
+      <BudgetPicker />
+      <FiDates />
+    </main>
+  </>
 );

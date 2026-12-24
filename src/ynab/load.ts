@@ -90,6 +90,9 @@ export async function loadBudget(
   return toSnapshot(data.plan);
 }
 
+export const isExpiredSignIn = (error: unknown) =>
+  (error as Partial<ynab.ErrorResponse> | undefined)?.error?.id === '401';
+
 export const loadSampleData = () => toSnapshot(SAMPLE_BUDGET);
 
 export function chooseMonths(

@@ -8,5 +8,6 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src/ui', import.meta.url)) },
   },
+  envPrefix: ['CLIENT_ID', 'APP_URL'],
   server: { port: 4200, strictPort: true },
 });

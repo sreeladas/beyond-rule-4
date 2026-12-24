@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { loadPlan, savePlan } from '../../../storage/savedPlan';
+import { savedToken } from '../../../ynab/signIn';
+import { App } from '../../App';
+import { PlanProvider } from '../../state/PlanProvider';
+
+const SAMPLE_FULL_FI = 'March 2064';
+const HOME_FULL_FI = 'December 2026';
+
+const home = {
+  id: 'home',
+  name: 'Home',
+  accounts: [
+    {
+      id: 'savings',
+      name: 'Savings',
+      type: 'otherAsset',
+      balance: 5_000_000_000,
+      closed: false,
+      deleted: false,
+    },
+  ],
+};
+
+const signedInWithSavedBudget = (budgetId: string) => {
+  const plan = loadPlan();
+  savePlan({ ...plan, settings: { ...plan.settings, budgetId } });
+  sessionStorage.setItem('ynab_access_token', 'token');
+};
+
+const ynabHasOnlyHome = () =>
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json({
+      data: url.endsWith('/plans/home') ? { plan: home } : { plans: [home] },
+    }),
+  );
+
+const openApp = () =>
+  render(
+    <PlanProvider>
+      <App />
+    </PlanProvider>,
+  );
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.setSystemTime(new Date(2026, 11, 24));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('loads the saved budget without showing sample dates first', async () => {
+  signedInWithSavedBudget('home');
+  ynabHasOnlyHome();
+  openApp();
+
+  expect(screen.queryByText(SAMPLE_FULL_FI)).toBeNull();
+  expect(await screen.findAllByText(HOME_FULL_FI)).not.toHaveLength(0);
+});
+
+it('asks for a budget when the saved one is gone, then remembers the choice', async () => {
+  signedInWithSavedBudget('deleted');
+  ynabHasOnlyHome();
+  openApp();
+
+  const menu = await screen.findByLabelText<HTMLSelectElement>('Budget');
+  expect(menu.value).toBe('');
+  expect(screen.queryAllByRole('definition')).toEqual([]);
+
+  fireEvent.change(menu, { target: { value: 'home' } });
+  expect(await screen.findAllByText(HOME_FULL_FI)).not.toHaveLength(0);
+  expect(loadPlan().settings.budgetId).toBe('home');
+});
+
+it('returns to sample data when the sign-in has expired', async () => {
+  signedInWithSavedBudget('home');
+  vi.stubGlobal('fetch', async () =>
+    Response.json(
+      { error: { id: '401', name: 'unauthorized', detail: 'Unauthorized' } },
+      { status: 401 },
+    ),
+  );
+  openApp();
+
+  await screen.findByText(/sign-in has expired/);
+  screen.getByText(SAMPLE_FULL_FI);
+  screen.getByRole('button', { name: 'Authorize with YNAB' });
+  expect(savedToken()).toBeUndefined();
+});
+
+it('goes back to sample data after logging out', async () => {
+  signedInWithSavedBudget('home');
+  ynabHasOnlyHome();
+  openApp();
+  await screen.findAllByText(HOME_FULL_FI);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+  screen.getByText(SAMPLE_FULL_FI);
+  screen.getByRole('button', { name: 'Authorize with YNAB' });
+  expect(savedToken()).toBeUndefined();
+});
+
+it('can try again after a failed load', async () => {
+  signedInWithSavedBudget('home');
+  vi.stubGlobal('fetch', async () => {
+    throw new TypeError('Failed to fetch');
+  });
+  openApp();
+
+  const retry = await screen.findByRole('button', { name: 'Try again' });
+  ynabHasOnlyHome();
+  fireEvent.click(retry);
+  expect(await screen.findAllByText(HOME_FULL_FI)).not.toHaveLength(0);
+});
