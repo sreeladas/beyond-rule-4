@@ -43,6 +43,9 @@ const byAccount = ({ deposits }: SavingPlan) => {
   return totals;
 };
 
+const sumDeposits = ({ deposits }: SavingPlan) =>
+  deposits.reduce((sum, { amount }) => sum + amount, 0);
+
 describe('after one partner retires', () => {
   it('saves what take-home leaves after all spending, plus tax-deferred', () => {
     const result = plan({ events: [retires('A')] });
@@ -95,6 +98,30 @@ describe('monthly adjustments', () => {
       (index) => byAccount(plan({ events }, index))['household tax-free'] ?? 0,
     );
     expect(extra).toEqual([0, 100, 100, 0]);
+  });
+
+  it('raise saving only while it is not already what take-home leaves', () => {
+    const extra = (events: EngineEvent[], people = couple.people) => {
+      const without = plan({ events, people });
+      const raised = plan({ events: [...events, monthly(100)], people });
+      return (
+        sumDeposits(raised) -
+        raised.neededFromSavings -
+        (sumDeposits(without) - without.neededFromSavings)
+      );
+    };
+    const noTakeHome = [{ id: 'A' }, { id: 'B' }];
+
+    expect(extra([])).toBeCloseTo(100);
+    expect(extra([retires('A')], noTakeHome)).toBeCloseTo(100);
+    expect(extra([retires('A')])).toBe(0);
+    expect(extra([retires('A'), retires('B')])).toBe(0);
+  });
+
+  it('still lower saving after a retirement', () => {
+    expect(
+      byAccount(plan({ events: [retires('A'), monthly(-100)] })),
+    ).toMatchObject({ 'B tax-free': 1900 });
   });
 
   it('hold their value unless they are a fixed payment', () => {

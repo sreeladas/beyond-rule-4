@@ -46,12 +46,14 @@ const monthlyAdjustment = (
   input: EngineInput,
   month: Month,
   yearsElapsed: number,
+  canRaiseSaving: boolean,
 ): number =>
   input.events.reduce((sum, e) => {
     if (
       e.kind !== 'monthly' ||
       e.month > month ||
-      (e.endsBefore !== undefined && month >= e.endsBefore)
+      (e.endsBefore !== undefined && month >= e.endsBefore) ||
+      (e.amount > 0 && !canRaiseSaving)
     ) {
       return sum;
     }
@@ -65,6 +67,14 @@ const monthlyAdjustment = (
 
 const hasTakeHome = (person: Person): boolean =>
   (person.monthlyTakeHome ?? 0) > 0;
+
+const isSavingWhatTakeHomeLeaves = (
+  { people }: EngineInput,
+  retired: Set<string>,
+): boolean => {
+  const working = people.filter((p) => !retired.has(p.id));
+  return retired.size > 0 && (working.length === 0 || working.some(hasTakeHome));
+};
 
 const planSavingAfterARetirement = (
   input: EngineInput,
@@ -177,8 +187,12 @@ export const planSaving = (
           payInTodaysDollars,
         );
 
+  // Spending leaves out a paid-off mortgage, so what take-home leaves already
+  // includes the freed-up payment.
+  const canRaiseSaving = !isSavingWhatTakeHomeLeaves(input, retired);
   const net =
-    monthlyAdjustment(input, month, yearsElapsed) - plan.neededFromSavings;
+    monthlyAdjustment(input, month, yearsElapsed, canRaiseSaving) -
+    plan.neededFromSavings;
   if (net >= 0) {
     return {
       ...plan,
