@@ -1,10 +1,9 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import type { NetWorthPoint } from '../../../results/netWorth';
+import { Button } from '../../components/ui/button';
 import {
   ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
 } from '../../components/ui/chart';
@@ -15,6 +14,18 @@ import { usePlan } from '../../state/usePlan';
 const LINES = [
   { key: 'netWorth', label: 'Net worth', color: 'var(--chart-3)', width: 2 },
   {
+    key: 'contributions',
+    label: 'Contributions',
+    color: 'hsl(349 70% 55%)',
+    width: 1.5,
+  },
+  {
+    key: 'returns',
+    label: 'Returns',
+    color: 'hsl(40 90% 42%)',
+    width: 1.5,
+  },
+  {
     key: 'fi',
     label: 'FI',
     color: 'var(--foreground)',
@@ -22,9 +33,23 @@ const LINES = [
     dashes: '6 4',
   },
   {
+    key: 'coastFiveYearsEarlier',
+    label: 'Coast FI, 5 years earlier',
+    color: 'hsl(140 74% 53%)',
+    width: 1.5,
+    dashes: '2 3',
+  },
+  {
     key: 'coast',
     label: 'Coast FI',
     color: 'hsl(140 64% 43%)',
+    width: 1.5,
+    dashes: '2 3',
+  },
+  {
+    key: 'coastFiveYearsLater',
+    label: 'Coast FI, 5 years later',
+    color: 'hsl(140 54% 33%)',
     width: 1.5,
     dashes: '2 3',
   },
@@ -54,11 +79,10 @@ const LineKey = ({ line }: { line: ChartLine }) => (
 );
 
 const CHART_CONFIG = Object.fromEntries(
-  LINES.map((line) => [
-    line.key,
-    { label: line.label, icon: () => <LineKey line={line} /> },
-  ]),
+  LINES.map(({ key, label }) => [key, { label }]),
 );
+
+const SHOWN_AT_FIRST: ChartLine['key'][] = ['netWorth', 'fi', 'coast'];
 
 const MOST_YEAR_TICKS = 9;
 
@@ -73,18 +97,30 @@ const yearTicks = (points: NetWorthPoint[]) => {
 
 export const NetWorthChart = () => {
   const { forecast, currency } = usePlan();
+  const [shownKeys, setShownKeys] = useState(SHOWN_AT_FIRST);
   const headingId = useId();
   if (!forecast) return null;
 
   const { netWorth } = forecast;
-  const lines = LINES.filter(({ key }) => netWorth[0]?.[key] !== undefined);
+  const available = LINES.filter(
+    ({ key }) => netWorth[0]?.[key] !== undefined,
+  );
+  const isShown = ({ key }: ChartLine) => shownKeys.includes(key);
+  const toggle = ({ key }: ChartLine) =>
+    setShownKeys((keys) =>
+      keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key],
+    );
 
   return (
     <section aria-labelledby={headingId} className="mt-8">
       <h2 id={headingId} className="text-xl font-semibold">
         Net worth
       </h2>
-      <p className="text-sm text-muted-foreground">In today’s dollars</p>
+      <p className="text-sm text-muted-foreground">
+        In today’s dollars
+        {shownKeys.includes('contributions') &&
+          '. Contributions include what you have now.'}
+      </p>
       <ChartContainer
         config={CHART_CONFIG}
         className="mt-4 aspect-auto h-80 w-full"
@@ -131,11 +167,11 @@ export const NetWorthChart = () => {
               />
             }
           />
-          <ChartLegend itemSorter={null} content={<ChartLegendContent />} />
-          {lines.map((line) => (
+          {available.map((line) => (
             <Line
               key={line.key}
               dataKey={line.key}
+              hide={!isShown(line)}
               stroke={line.color}
               strokeWidth={line.width}
               strokeDasharray={'dashes' in line ? line.dashes : undefined}
@@ -145,6 +181,25 @@ export const NetWorthChart = () => {
           ))}
         </LineChart>
       </ChartContainer>
+      <div
+        role="group"
+        aria-label="Lines on the chart"
+        className="mt-1 flex flex-wrap justify-center gap-1"
+      >
+        {available.map((line) => (
+          <Button
+            key={line.key}
+            variant="ghost"
+            size="xs"
+            aria-pressed={isShown(line)}
+            className={`[&_svg]:h-1! [&_svg]:w-5! ${isShown(line) ? '' : 'text-muted-foreground [&_svg]:opacity-40'}`}
+            onClick={() => toggle(line)}
+          >
+            <LineKey line={line} />
+            {line.label}
+          </Button>
+        ))}
+      </div>
     </section>
   );
 };

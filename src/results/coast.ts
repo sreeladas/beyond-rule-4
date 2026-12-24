@@ -17,7 +17,7 @@ export interface CoastDates {
   fiveYearsLater: CoastDate;
 }
 
-const FIVE_YEARS = 60;
+export const FIVE_YEARS = 60;
 
 export const coastDate = (
   simulation: Simulation,

@@ -70,7 +70,7 @@ export const fiMonth = (
     (row) => row.afterTax >= target,
   )?.month ?? null;
 
-const principalByRow = ({ rows }: Simulation): number[] => {
+export const principalByRow = ({ rows }: Simulation): number[] => {
   let principal = rows[0]!.total;
   return rows.map((row, i) => {
     if (i > 0) {
