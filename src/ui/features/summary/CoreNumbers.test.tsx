@@ -80,23 +80,25 @@ it('says what to contribute to reach each goal in time', () => {
     expect(tooltip()).toContain(text);
     fireEvent.blur(goal(name));
   };
-  const onTime = 'To retire in January 2060Contribute $585 a month (now $400)';
+  const onTime = 'Target retirementJanuary 2060Contribution required$585';
   expectTooltip(/^FI/, onTime);
   expectTooltip(/^Coast FI\s*\d/, onTime);
   expectTooltip(
     /5 years earlier/,
-    'To retire in January 2055Contribute $902 a month (now $400)',
+    'Target retirementJanuary 2055Contribution required$902',
   );
   expectTooltip(
     /5 years later/,
-    'To retire in January 2065Contribute $371 a month (now $400)',
+    'Target retirementJanuary 2065Contribution required$371',
   );
 });
 
 it('adds the buffer to what FI needs, not to spending', () => {
   const { settings } = loadPlan();
   show({ settings: { ...settings, spendingBufferPercent: 10 } });
-  screen.getByText('Yearly spending: $30,420, plus 10% buffer');
+  screen.getByText(
+    'Yearly spending: $30,420, plus 10% buffer. Monthly contribution: $400',
+  );
   fireEvent.focus(goal(/^FI/));
   expect(tooltip()).toMatch(/\$919,732/);
 });
@@ -138,5 +140,7 @@ it('shows yearly spending after plan changes that alter it', () => {
       },
     ],
   });
-  screen.getByText('Yearly spending: $30,420, $36,420 after plan changes');
+  screen.getByText(
+    'Yearly spending: $30,420, $36,420 after plan changes. Monthly contribution: $400',
+  );
 });

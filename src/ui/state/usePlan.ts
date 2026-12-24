@@ -28,6 +28,7 @@ export interface Forecast {
   expenseImpact: () => ExpenseImpact;
   needsRetirementDate: boolean;
   spending: { now: number; afterPlanChanges: number };
+  monthlyContribution: number;
   netWorth: NetWorthPoint[];
 }
 

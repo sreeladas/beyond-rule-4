@@ -1,7 +1,7 @@
 import { CircleCheckIcon } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import type { Goal, GoalId } from '../../../results/goals';
-import type { ContributionToRetire } from '../../../results/minimumContribution';
+import type { MinimumContribution } from '../../../results/minimumContribution';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogTrigger } from '../../components/ui/dialog';
 import {
@@ -35,15 +35,11 @@ const reachedText = ({ id, month, retirementMonth }: Goal) => {
     : formatMonth(month);
 };
 
-const contributionText = (
-  { needed, now }: ContributionToRetire,
-  currency: string,
-) => {
-  if (needed === 'date-passed') return 'This date has passed';
-  if (needed === 'out-of-reach')
-    return 'No contribution is enough to reach this';
-  if (needed === 0) return 'No more saving needed';
-  return `Contribute ${formatWholeMoney(needed, currency)} a month (now ${formatWholeMoney(now, currency)})`;
+const contributionText = (needed: MinimumContribution, currency: string) => {
+  if (needed === 'date-passed') return 'Date has passed';
+  if (needed === 'out-of-reach') return 'Out of reach';
+  if (needed === 0) return 'None';
+  return formatWholeMoney(needed, currency);
 };
 
 const GoalDetails = ({ goal }: { goal: Goal }) => {
@@ -62,9 +58,13 @@ const GoalDetails = ({ goal }: { goal: Goal }) => {
       <dd className="font-medium">{reachedText(goal)}</dd>
       {contribution && (
         <>
-          <dt>To retire in {formatMonth(contribution.retirementMonth)}</dt>
+          <dt>Target retirement</dt>
           <dd className="font-medium">
-            {contributionText(contribution, currency)}
+            {formatMonth(contribution.retirementMonth)}
+          </dd>
+          <dt>Contribution required</dt>
+          <dd className="font-medium">
+            {contributionText(contribution.needed, currency)}
           </dd>
         </>
       )}
@@ -173,7 +173,7 @@ export const CoreNumbers = () => {
   const headingId = useId();
   if (!forecast) return null;
 
-  const { needsRetirementDate, spending } = forecast;
+  const { needsRetirementDate, spending, monthlyContribution } = forecast;
   return (
     <Dialog>
       <TooltipProvider>
@@ -191,6 +191,8 @@ export const CoreNumbers = () => {
                 `, ${formatWholeMoney(spending.afterPlanChanges, currency)} after plan changes`}
               {settings.spendingBufferPercent > 0 &&
                 `, plus ${settings.spendingBufferPercent}% buffer`}
+              . Monthly contribution:{' '}
+              {formatWholeMoney(monthlyContribution, currency)}
             </p>
           </div>
           <GoalScale />

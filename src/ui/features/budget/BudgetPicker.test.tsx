@@ -154,11 +154,11 @@ it('averages spending over the months chosen', async () => {
     }),
   );
   openApp();
-  await screen.findByText('Yearly spending: $2,400');
+  await screen.findByText(/^Yearly spending: \$2,400\./);
 
   fireEvent.change(screen.getByLabelText('Average spending over'), {
     target: { value: 'current' },
   });
-  screen.getByText('Yearly spending: $1,200');
+  screen.getByText(/^Yearly spending: \$1,200\./);
   expect(loadPlan().settings.monthsToAverage).toBe('current');
 });

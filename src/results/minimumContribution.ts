@@ -10,11 +10,10 @@ export type MinimumContribution = number | 'date-passed' | 'out-of-reach';
 
 export interface ContributionToRetire {
   retirementMonth: Month;
-  now: number;
   needed: MinimumContribution;
 }
 
-const totalMonthlyContribution = (input: EngineInput): number =>
+export const totalMonthlyContribution = (input: EngineInput): number =>
   input.accounts.reduce((sum, a) => sum + a.monthlyContribution, 0);
 
 export const withTotalMonthlyContribution = (
@@ -112,7 +111,6 @@ export const contributionToRetire = (
   retirementMonth: Month,
 ): ContributionToRetire => ({
   retirementMonth,
-  now: totalMonthlyContribution(input),
   needed: minimumContribution(
     withRetirementsMovedBy(input, retirementMonth - plannedRetirement),
     { retirementMonth },
