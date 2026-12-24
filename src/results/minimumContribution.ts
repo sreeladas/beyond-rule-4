@@ -1,17 +1,27 @@
+import type { Month } from '../engine/month';
 import type { ReturnPath } from '../engine/returns';
 import { simulate } from '../engine/simulate';
 import { HOUSEHOLD, type EngineInput } from '../engine/types';
+import { withRetirementsMovedBy } from './coast';
 import { afterTaxFiTarget, type Goals } from './fi';
 import { lastEventIndex } from './milestones';
+
+export type MinimumContribution = number | 'date-passed' | 'out-of-reach';
+
+export interface ContributionToRetire {
+  retirementMonth: Month;
+  now: number;
+  needed: MinimumContribution;
+}
+
+const totalMonthlyContribution = (input: EngineInput): number =>
+  input.accounts.reduce((sum, a) => sum + a.monthlyContribution, 0);
 
 export const withTotalMonthlyContribution = (
   input: EngineInput,
   total: number,
 ): EngineInput => {
-  const current = input.accounts.reduce(
-    (sum, a) => sum + a.monthlyContribution,
-    0,
-  );
+  const current = totalMonthlyContribution(input);
   return {
     ...input,
     accounts:
@@ -36,13 +46,14 @@ export const minimumContribution = (
   input: EngineInput,
   goals: Goals,
   returns: ReturnPath,
-): number | null => {
-  const deadline = goals.retirementMonth - input.startMonth;
+): MinimumContribution => {
+  const horizon = returns.monthlyRealGrowthFactors.length;
+  const deadline = Math.min(goals.retirementMonth - input.startMonth, horizon);
   if (deadline <= 0) {
-    return null;
+    return 'date-passed';
   }
   const target = afterTaxFiTarget(input);
-  const months = Math.max(deadline, lastEventIndex(input));
+  const months = Math.min(Math.max(deadline, lastEventIndex(input)), horizon);
   const lowestMarginAfterDeadline = (contribution: number): number => {
     const { rows } = simulate(
       { ...withTotalMonthlyContribution(input, contribution), months },
@@ -59,7 +70,7 @@ export const minimumContribution = (
     target / (1 - input.tax.averageRateOnTaxDeferredWithdrawals) / 12;
   let high = { contribution: most, margin: lowestMarginAfterDeadline(most) };
   if (high.margin < 0) {
-    return null;
+    return 'out-of-reach';
   }
 
   const tryAt = (contribution: number): void => {
@@ -93,3 +104,18 @@ export const minimumContribution = (
   const dollars = Math.ceil(low.contribution);
   return lowestMarginAfterDeadline(dollars) >= 0 ? dollars : dollars + 1;
 };
+
+export const contributionToRetire = (
+  input: EngineInput,
+  returns: ReturnPath,
+  plannedRetirement: Month,
+  retirementMonth: Month,
+): ContributionToRetire => ({
+  retirementMonth,
+  now: totalMonthlyContribution(input),
+  needed: minimumContribution(
+    withRetirementsMovedBy(input, retirementMonth - plannedRetirement),
+    { retirementMonth },
+    returns,
+  ),
+});

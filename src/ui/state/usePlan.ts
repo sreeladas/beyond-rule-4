@@ -1,5 +1,6 @@
 import { createContext, use, type Dispatch } from 'react';
-import type { Progress } from '../../results/goals';
+import type { Goal, Progress } from '../../results/goals';
+import type { ContributionToRetire } from '../../results/minimumContribution';
 import type { NetWorthPoint } from '../../results/netWorth';
 import type {
   HouseholdPerson,
@@ -17,6 +18,7 @@ export type PlanAction =
 
 export interface Forecast {
   progress: Progress;
+  contributionNeeded: (goal: Goal) => ContributionToRetire | undefined;
   needsRetirementDate: boolean;
   spending: { now: number; afterPlanChanges: number };
   netWorth: NetWorthPoint[];

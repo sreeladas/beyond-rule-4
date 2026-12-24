@@ -1,6 +1,7 @@
 import { CircleCheckIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import type { Goal, GoalId } from '../../../results/goals';
+import type { ContributionToRetire } from '../../../results/minimumContribution';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogTrigger } from '../../components/ui/dialog';
 import {
@@ -34,8 +35,23 @@ const reachedText = ({ id, month, retirementMonth }: Goal) => {
     : formatMonth(month);
 };
 
+const contributionText = (
+  { needed, now }: ContributionToRetire,
+  currency: string,
+) => {
+  if (needed === 'date-passed') return 'This date has passed';
+  if (needed === 'out-of-reach')
+    return 'No contribution is enough to reach this';
+  if (needed === 0) return 'No more saving needed';
+  return `Contribute ${formatWholeMoney(needed, currency)} a month (now ${formatWholeMoney(now, currency)})`;
+};
+
 const GoalDetails = ({ goal }: { goal: Goal }) => {
-  const { currency } = usePlan();
+  const { forecast, currency } = usePlan();
+  const contribution = useMemo(
+    () => forecast!.contributionNeeded(goal),
+    [forecast, goal],
+  );
   return (
     <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1">
       <dt>Needed today</dt>
@@ -44,6 +60,14 @@ const GoalDetails = ({ goal }: { goal: Goal }) => {
       </dd>
       <dt>Reached</dt>
       <dd className="font-medium">{reachedText(goal)}</dd>
+      {contribution && (
+        <>
+          <dt>To retire in {formatMonth(contribution.retirementMonth)}</dt>
+          <dd className="font-medium">
+            {contributionText(contribution, currency)}
+          </dd>
+        </>
+      )}
     </dl>
   );
 };

@@ -73,6 +73,26 @@ it('gives the amount and date for a goal while it is held on a phone', () => {
   expect(tooltip()).toBeUndefined();
 });
 
+it('says what to contribute to reach each goal in time', () => {
+  show({ people: [{ name: 'S', retirementDate: '2060-01-01' }] });
+  const expectTooltip = (name: RegExp, text: string) => {
+    fireEvent.focus(goal(name));
+    expect(tooltip()).toContain(text);
+    fireEvent.blur(goal(name));
+  };
+  const onTime = 'To retire in January 2060Contribute $585 a month (now $400)';
+  expectTooltip(/^FI/, onTime);
+  expectTooltip(/^Coast FI\s*\d/, onTime);
+  expectTooltip(
+    /5 years earlier/,
+    'To retire in January 2055Contribute $902 a month (now $400)',
+  );
+  expectTooltip(
+    /5 years later/,
+    'To retire in January 2065Contribute $371 a month (now $400)',
+  );
+});
+
 it('adds the buffer to what FI needs, not to spending', () => {
   const { settings } = loadPlan();
   show({ settings: { ...settings, spendingBufferPercent: 10 } });

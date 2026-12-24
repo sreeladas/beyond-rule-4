@@ -42,7 +42,7 @@ const coastDate = (
   };
 };
 
-const withRetirementsMovedBy = (
+export const withRetirementsMovedBy = (
   input: EngineInput,
   months: number,
 ): EngineInput => ({

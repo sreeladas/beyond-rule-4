@@ -7,6 +7,7 @@ import type { EngineInput } from '../engine/types';
 import { HORIZON_MONTHS } from './fi';
 import { fiMonth } from './milestones';
 import {
+  contributionToRetire,
   minimumContribution,
   withTotalMonthlyContribution,
 } from './minimumContribution';
@@ -63,7 +64,47 @@ it('agrees with the old app for a simple plan', () => {
 });
 
 it('is just enough despite room limits and later withdrawals', () => {
-  const found = minimumContribution(withRoomAndEvents, goals, returns)!;
+  const found = minimumContribution(
+    withRoomAndEvents,
+    goals,
+    returns,
+  ) as number;
   expect(reachesInTime(withRoomAndEvents, found)).toBe(true);
   expect(reachesInTime(withRoomAndEvents, found - 1)).toBe(false);
+});
+
+it('moves retirements when the goal is to retire at another time', () => {
+  const retiringIn = (month: number): EngineInput => ({
+    ...saver,
+    people: [{ id: 'S' }],
+    events: [{ id: 'S', kind: 'retirement', month, owner: 'S' }],
+  });
+  const planned = goals.retirementMonth;
+  const later = planned + 60;
+  const { needed } = contributionToRetire(
+    retiringIn(planned),
+    returns,
+    planned,
+    later,
+  );
+  expect(needed).toBe(
+    minimumContribution(retiringIn(later), { retirementMonth: later }, returns),
+  );
+});
+
+it('tells a date that has passed from one that saving cannot reach', () => {
+  const by = (retirementMonth: number) =>
+    minimumContribution(saver, { retirementMonth }, returns);
+  expect(by(START)).toBe('date-passed');
+  expect(by(START + 1)).toBe('out-of-reach');
+});
+
+it('copes with a retirement beyond the end of the forecast', () => {
+  expect(
+    minimumContribution(
+      saver,
+      { retirementMonth: START + HORIZON_MONTHS + 1 },
+      returns,
+    ),
+  ).toBe(0);
 });
