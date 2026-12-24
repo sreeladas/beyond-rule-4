@@ -2,7 +2,7 @@ import tseslint from 'typescript-eslint';
 
 const allowImports = (folder, allowed) => ({
   files: [`src/${folder}/**/*.ts`],
-  ignores: ['**/*.test.ts'],
+  ignores: ['**/*.test.ts', '**/testInput.ts'],
   rules: {
     'no-restricted-imports': [
       'error',
