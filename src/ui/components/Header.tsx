@@ -1,6 +1,7 @@
 import logo from '../../assets/favicon-96x96.png';
 import { startSignIn } from '../../ynab/signIn';
 import { ProfileDialog } from '../features/profile/ProfileDialog';
+import { SettingsDialog } from '../features/settings/SettingsDialog';
 import { usePlan } from '../state/usePlan';
 import { ThemeSwitch } from './ThemeSwitch';
 import { Button } from './ui/button';
@@ -19,8 +20,9 @@ export const Header = () => {
           <b className="italic">fast</b>FIRE<b className="italic">ward</b>
         </span>
       </h1>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <ProfileDialog />
+        <SettingsDialog />
         {token ? (
           <Button
             variant="outline"

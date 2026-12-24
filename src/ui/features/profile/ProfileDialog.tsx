@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import type { HouseholdPerson } from '../../../storage/savedPlan';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,7 +10,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/Field';
 import { usePlan } from '@/state/usePlan';
 
 interface Row {
@@ -48,35 +48,6 @@ const nameProblem = ({ typedName, person, isSaved }: Row) => {
   return name === person.name
     ? undefined
     : 'Someone else already has this name.';
-};
-
-interface FieldProps {
-  label: string;
-  hint?: string;
-  problem?: string;
-  children: (input: {
-    id: string;
-    'aria-invalid': boolean;
-    'aria-describedby': string;
-  }) => ReactNode;
-}
-
-const Field = ({ label, hint, problem, children }: FieldProps) => {
-  const id = useId();
-  const noteId = `${id}-note`;
-  return (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children({
-        id,
-        'aria-invalid': problem !== undefined,
-        'aria-describedby': noteId,
-      })}
-      <p id={noteId} className="text-xs text-muted-foreground">
-        {problem ? <span className="text-destructive">{problem}</span> : hint}
-      </p>
-    </div>
-  );
 };
 
 interface DateFieldProps {
