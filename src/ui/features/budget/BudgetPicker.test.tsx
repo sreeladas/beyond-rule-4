@@ -11,8 +11,8 @@ import { savedToken } from '../../../ynab/signIn';
 import { App } from '../../App';
 import { PlanProvider } from '../../state/PlanProvider';
 
-const SAMPLE_FULL_FI = 'March 2064';
-const HOME_FULL_FI = 'December 2026';
+const SAMPLE_FI = 'March 2064';
+const HOME_FI = 'December 2026';
 
 const home = {
   id: 'home',
@@ -65,8 +65,8 @@ it('loads the saved budget without showing sample dates first', async () => {
   ynabHasOnlyHome();
   openApp();
 
-  expect(screen.queryByText(SAMPLE_FULL_FI)).toBeNull();
-  expect(await screen.findAllByText(HOME_FULL_FI)).not.toHaveLength(0);
+  expect(screen.queryByText(SAMPLE_FI)).toBeNull();
+  expect(await screen.findAllByText(HOME_FI)).not.toHaveLength(0);
 });
 
 it('asks for a budget when the saved one is gone, then remembers the choice', async () => {
@@ -79,7 +79,7 @@ it('asks for a budget when the saved one is gone, then remembers the choice', as
   expect(screen.queryAllByRole('definition')).toEqual([]);
 
   fireEvent.change(menu, { target: { value: 'home' } });
-  expect(await screen.findAllByText(HOME_FULL_FI)).not.toHaveLength(0);
+  expect(await screen.findAllByText(HOME_FI)).not.toHaveLength(0);
   expect(loadPlan().settings.budgetId).toBe('home');
 });
 
@@ -94,7 +94,7 @@ it('returns to sample data when the sign-in has expired', async () => {
   openApp();
 
   await screen.findByText(/sign-in has expired/);
-  screen.getByText(SAMPLE_FULL_FI);
+  screen.getByText(SAMPLE_FI);
   screen.getByRole('button', { name: 'Authorize with YNAB' });
   expect(savedToken()).toBeUndefined();
 });
@@ -103,10 +103,10 @@ it('goes back to sample data after logging out', async () => {
   signedInWithSavedBudget('home');
   ynabHasOnlyHome();
   openApp();
-  await screen.findAllByText(HOME_FULL_FI);
+  await screen.findAllByText(HOME_FI);
 
   fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
-  screen.getByText(SAMPLE_FULL_FI);
+  screen.getByText(SAMPLE_FI);
   screen.getByRole('button', { name: 'Authorize with YNAB' });
   expect(savedToken()).toBeUndefined();
 });
@@ -121,5 +121,44 @@ it('can try again after a failed load', async () => {
   const retry = await screen.findByRole('button', { name: 'Try again' });
   ynabHasOnlyHome();
   fireEvent.click(retry);
-  expect(await screen.findAllByText(HOME_FULL_FI)).not.toHaveLength(0);
+  expect(await screen.findAllByText(HOME_FI)).not.toHaveLength(0);
+});
+
+it('averages spending over the months chosen', async () => {
+  const month = (date: string, dollars: number) => ({
+    month: date,
+    categories: [{ id: 'food', activity: -dollars * 1000 }],
+  });
+  const withSpending = {
+    ...home,
+    category_groups: [
+      { id: 'bills', name: 'Bills', hidden: false, deleted: false },
+    ],
+    categories: [
+      {
+        id: 'food',
+        category_group_id: 'bills',
+        name: 'Food',
+        hidden: false,
+        deleted: false,
+      },
+    ],
+    months: [month('2026-12-01', 100), month('2026-11-01', 300)],
+  };
+  signedInWithSavedBudget('home');
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json({
+      data: url.endsWith('/plans/home')
+        ? { plan: withSpending }
+        : { plans: [home] },
+    }),
+  );
+  openApp();
+  await screen.findByText('$2,400');
+
+  fireEvent.change(screen.getByLabelText('Average spending over'), {
+    target: { value: 'current' },
+  });
+  screen.getByText('$1,200');
+  expect(loadPlan().settings.monthsToAverage).toBe('current');
 });

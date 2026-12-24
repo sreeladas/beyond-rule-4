@@ -1,17 +1,17 @@
 import type { Month } from '../engine/month';
+import type { ReturnPath } from '../engine/returns';
 import type { EngineInput, Simulation } from '../engine/types';
 import {
   afterTaxFiTarget,
-  afterTaxLeanFiTarget,
   balanceNeededBeforeTax,
-  type Goals,
+  shareOfTargetNeededToCoast,
 } from './fi';
 
 export interface NetWorthPoint {
   month: Month;
   netWorth: number;
-  fullFi: number;
-  leanFi: number;
+  fi: number;
+  coast?: number;
 }
 
 const MONTHS_SHOWN_AFTER_FI = 60;
@@ -19,20 +19,28 @@ const MONTHS_SHOWN_AFTER_FI = 60;
 export const netWorthUntilAfterFi = (
   { rows }: Simulation,
   input: EngineInput,
-  goals: Pick<Goals, 'leanAnnualSpending'>,
-  fullFiMonth: Month | null,
+  returns: ReturnPath,
+  fiMonth: Month | null,
+  retirementMonth: Month | undefined,
 ): NetWorthPoint[] => {
-  const fullTarget = afterTaxFiTarget(input);
-  const leanTarget = afterTaxLeanFiTarget(input, goals);
+  const target = afterTaxFiTarget(input);
+  const shares =
+    retirementMonth !== undefined && retirementMonth > input.startMonth
+      ? shareOfTargetNeededToCoast(
+          returns,
+          retirementMonth - input.startMonth,
+          rows.length,
+        )
+      : undefined;
   const lastMonth =
-    fullFiMonth === null ? Infinity : fullFiMonth + MONTHS_SHOWN_AFTER_FI;
+    fiMonth === null ? Infinity : fiMonth + MONTHS_SHOWN_AFTER_FI;
 
   return rows
     .filter(({ month }) => month <= lastMonth)
-    .map((row) => ({
+    .map((row, i) => ({
       month: row.month,
       netWorth: row.total,
-      fullFi: balanceNeededBeforeTax(fullTarget, row),
-      leanFi: balanceNeededBeforeTax(leanTarget, row),
+      fi: balanceNeededBeforeTax(target, row),
+      coast: shares && balanceNeededBeforeTax(target * shares[i]!, row),
     }));
 };

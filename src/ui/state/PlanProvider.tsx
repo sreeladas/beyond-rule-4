@@ -9,7 +9,11 @@ import {
 import { EXPECTED, steadyReturn } from '../../engine/returns';
 import { simulate } from '../../engine/simulate';
 import { assemblePlan } from '../../plan/assemblePlan';
-import { afterTaxLeanFiTarget, HORIZON_MONTHS } from '../../results/fi';
+import { coastDates } from '../../results/coast';
+import {
+  HORIZON_MONTHS,
+  spendingAfterAllPlannedChanges,
+} from '../../results/fi';
 import { fiMonth } from '../../results/milestones';
 import { netWorthUntilAfterFi } from '../../results/netWorth';
 import { loadPlan, savePlan, type SavedPlan } from '../../storage/savedPlan';
@@ -70,17 +74,28 @@ const expectedForecast = (
 ): Forecast => {
   const plan = assemblePlan(snapshot, savedPlan, today);
   const input = { ...plan.input, months: HORIZON_MONTHS };
-  const simulation = simulate(
-    input,
-    steadyReturn(EXPECTED, plan.annualReturn, HORIZON_MONTHS),
-  );
-  const full = fiMonth(simulation, input);
+  const returns = steadyReturn(EXPECTED, plan.annualReturn, HORIZON_MONTHS);
+  const simulation = simulate(input, returns);
+  const reachesFi = fiMonth(simulation, input);
+  const { retirementMonth } = plan;
   return {
-    fiDates: {
-      full,
-      lean: fiMonth(simulation, input, afterTaxLeanFiTarget(input, plan)),
+    fiMonth: reachesFi,
+    coast:
+      retirementMonth === undefined
+        ? undefined
+        : coastDates(input, returns, retirementMonth),
+    needsRetirementDate: retirementMonth === undefined,
+    spending: {
+      now: input.annualSpending,
+      afterPlanChanges: spendingAfterAllPlannedChanges(input),
     },
-    netWorth: netWorthUntilAfterFi(simulation, input, plan, full),
+    netWorth: netWorthUntilAfterFi(
+      simulation,
+      input,
+      returns,
+      reachesFi,
+      retirementMonth,
+    ),
   };
 };
 
@@ -117,8 +132,8 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       people: savedPlan.people,
       planChanges: savedPlan.planChanges,
       snapshot,
-      fiDates: forecast?.fiDates,
-      netWorth: forecast?.netWorth,
+      currency: savedPlan.settings.currency ?? snapshot?.currency ?? 'CAD',
+      forecast,
       token,
       signInExpired,
       dispatch,

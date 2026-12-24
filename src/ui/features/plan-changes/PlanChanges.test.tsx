@@ -13,7 +13,7 @@ import {
   type SavedPlan,
 } from '../../../storage/savedPlan';
 import { PlanProvider } from '../../state/PlanProvider';
-import { FiDates } from '../summary/FiDates';
+import { CoreNumbers } from '../summary/CoreNumbers';
 import { PlanChanges } from './PlanChanges';
 
 const inheritance: PlanChange = {
@@ -31,7 +31,7 @@ const show = (saved: Partial<SavedPlan> = {}) => {
   savePlan({ ...loadPlan(), ...saved });
   render(
     <PlanProvider>
-      <FiDates />
+      <CoreNumbers />
       <PlanChanges />
     </PlanProvider>,
   );
@@ -43,7 +43,8 @@ const click = (name: string) =>
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-const fullFi = () => screen.getAllByRole('definition')[0]!.textContent;
+const fiDate = () =>
+  screen.getByText('FI', { selector: 'dt' }).nextElementSibling!.textContent;
 const savedChanges = () => loadPlan().planChanges;
 
 beforeEach(() => {
@@ -57,7 +58,7 @@ afterEach(() => {
 
 it('adds a change once it has a name and start date, and moves the FI date', () => {
   show();
-  const before = fullFi();
+  const before = fiDate();
 
   click('Add a change');
   click('One-time amount');
@@ -69,19 +70,19 @@ it('adds a change once it has a name and start date, and moves the FI date', () 
   expect(savedChanges()).toMatchObject([
     { name: 'Inheritance', startDate: '2030-01-01', oneTimeAmount: 500000 },
   ]);
-  expect(fullFi()).not.toBe(before);
+  expect(fiDate()).not.toBe(before);
 });
 
 it('leaves a change out of the FI date when it is off or compared', () => {
   show({ planChanges: [inheritance] });
-  const withChange = fullFi();
+  const withChange = fiDate();
 
   click('Off');
-  const without = fullFi();
+  const without = fiDate();
   expect(without).not.toBe(withChange);
 
   click('Compare');
-  expect(fullFi()).toBe(without);
+  expect(fiDate()).toBe(without);
   expect(savedChanges()).toMatchObject([{ state: 'compare' }]);
 });
 

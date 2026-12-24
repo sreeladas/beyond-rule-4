@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  loadPlan,
+  savePlan,
+  type SavedPlan,
+} from '../../../storage/savedPlan';
+import { PlanProvider } from '../../state/PlanProvider';
+import { CoreNumbers } from './CoreNumbers';
+
+const show = (saved: Partial<SavedPlan> = {}) => {
+  savePlan({ ...loadPlan(), ...saved });
+  render(
+    <PlanProvider>
+      <CoreNumbers />
+    </PlanProvider>,
+  );
+};
+
+const valueOf = (name: string) =>
+  screen.getByText(name, { selector: 'dt' }).nextElementSibling!.textContent;
+
+const type = (label: RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.setSystemTime(new Date(2026, 11, 24));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+it('shows the FI date and yearly spending for the sample data', () => {
+  show();
+  expect(valueOf('FI')).toBe('March 2064');
+  expect(valueOf('Yearly spending')).toBe('$30,420');
+});
+
+it('asks for a retirement date, then shows Coast without closing Profile', () => {
+  show();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Add a retirement date' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Add person' }));
+  type(/Name/, 'S');
+  type(/Retirement date/, '2070-01-01');
+
+  screen.getByRole('dialog');
+  expect(valueOf('Coast FI')).toMatch(/still retire in January 2070/);
+});
+
+it('says when saving until retirement is not enough', () => {
+  show({ people: [{ name: 'S', retirementDate: '2040-01-01' }] });
+  expect(valueOf('Coast FI')).toMatch(/^Not in time/);
+});
+
+it('shows yearly spending after plan changes that alter it', () => {
+  show({
+    planChanges: [
+      {
+        id: 'child',
+        name: 'Child',
+        startDate: '2030-01-01',
+        monthlySavingChange: 0,
+        fixedPayment: false,
+        annualSpendingChange: 6000,
+        oneTimeAmount: 0,
+        state: 'on',
+      },
+    ],
+  });
+  expect(valueOf('Yearly spending')).toBe('$30,420$36,420 after plan changes');
+});

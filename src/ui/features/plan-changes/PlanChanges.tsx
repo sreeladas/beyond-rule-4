@@ -270,8 +270,7 @@ const ChangeSummary = ({
   onChange: (change: PlanChange) => void;
   onToggle: () => void;
 }) => {
-  const { settings, snapshot } = usePlan();
-  const currency = settings.currency ?? snapshot?.currency ?? 'CAD';
+  const { currency } = usePlan();
   const isIgnored = hasStarted(change, todaysDate());
   const amounts = AMOUNTS.filter(({ key }) => change[key] !== 0).map(
     ({ key, unit }) => `${formatMoneyChange(change[key], currency)}${unit}`,

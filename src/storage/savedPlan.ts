@@ -60,7 +60,7 @@ const DEFAULT_PLAN: SavedPlan = {
     annualReturnPercent: 7,
     inflationPercent: 2.5,
     contributionGrowthPercent: 0,
-    monthsToAverage: 'current',
+    monthsToAverage: 'last-12',
     includeHiddenCategories: false,
   },
   people: [],

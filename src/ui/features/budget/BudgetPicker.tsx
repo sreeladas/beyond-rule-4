@@ -1,8 +1,49 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import type { Settings } from '../../../storage/savedPlan';
 import { isExpiredSignIn, listBudgets, loadBudget } from '../../../ynab/load';
 import { Button } from '../../components/ui/button';
 import { Label } from '../../components/ui/label';
 import { usePlan } from '../../state/usePlan';
+
+const MONTHS_LABELS: Record<Settings['monthsToAverage'], string> = {
+  'last-12': 'Last 12 months',
+  'last-year': 'Last calendar year',
+  'year-to-date': 'Year to date',
+  current: 'This month',
+  'all-complete': 'All full months',
+  all: 'All months',
+};
+
+const SELECT_STYLE =
+  'h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
+
+const MonthsMenu = () => {
+  const { settings, dispatch } = usePlan();
+  return (
+    <>
+      <Label htmlFor="months">Average spending over</Label>
+      <select
+        id="months"
+        className={SELECT_STYLE}
+        value={settings.monthsToAverage}
+        onChange={({ target }) =>
+          dispatch({
+            type: 'change-settings',
+            changes: {
+              monthsToAverage: target.value as Settings['monthsToAverage'],
+            },
+          })
+        }
+      >
+        {Object.entries(MONTHS_LABELS).map(([choice, label]) => (
+          <option key={choice} value={choice}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+};
 
 const BudgetMenu = ({ token }: { token: string }) => {
   const { settings, snapshot, dispatch } = usePlan();
@@ -61,7 +102,7 @@ const BudgetMenu = ({ token }: { token: string }) => {
           <Label htmlFor="budget">Budget</Label>
           <select
             id="budget"
-            className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className={SELECT_STYLE}
             value={budgetId ?? ''}
             onChange={(event) => chooseBudget(event.target.value)}
           >
@@ -74,6 +115,7 @@ const BudgetMenu = ({ token }: { token: string }) => {
               </option>
             ))}
           </select>
+          <MonthsMenu />
         </>
       )}
       {isLoading && <p role="status">Loading from YNAB…</p>}

@@ -8,13 +8,13 @@ import {
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { loadPlan } from '../../../storage/savedPlan';
 import { PlanProvider } from '../../state/PlanProvider';
-import { FiDates } from '../summary/FiDates';
+import { CoreNumbers } from '../summary/CoreNumbers';
 import { SettingsDialog } from './SettingsDialog';
 
 const openSettings = () => {
   render(
     <PlanProvider>
-      <FiDates />
+      <CoreNumbers />
       <SettingsDialog />
     </PlanProvider>,
   );
@@ -24,10 +24,8 @@ const openSettings = () => {
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-const dates = () =>
-  screen
-    .getAllByRole('definition', { hidden: true })
-    .map((date) => date.textContent);
+const fiDate = () =>
+  screen.getByText('FI', { selector: 'dt' }).nextElementSibling!.textContent;
 
 beforeEach(() => {
   localStorage.clear();
@@ -41,21 +39,21 @@ it.each([
   [/Inflation \(/, '4', { inflationPercent: 4 }],
 ])('moves the FI dates and saves a change to %s', (label, value, saved) => {
   openSettings();
-  const before = dates();
+  const before = fiDate();
 
   type(label, value);
-  expect(dates()).not.toEqual(before);
+  expect(fiDate()).not.toBe(before);
   expect(loadPlan().settings).toMatchObject(saved);
 });
 
 it.each(['', '0', '100'])('keeps the last valid rate when given "%s"', (value) => {
   openSettings();
   type(/Withdrawal rate/, '3.5');
-  const before = dates();
+  const before = fiDate();
 
   type(/Withdrawal rate/, value);
   fireEvent.blur(screen.getByLabelText(/Withdrawal rate/));
   screen.getByText(/Enter a number from/);
-  expect(dates()).toEqual(before);
+  expect(fiDate()).toBe(before);
   expect(loadPlan().settings.withdrawalRatePercent).toBe(3.5);
 });
