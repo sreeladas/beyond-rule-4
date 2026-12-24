@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type {
   HouseholdPerson,
-  LifeEvent,
+  PlanChange,
   SavedPlan,
   Settings,
 } from './savedPlan';
@@ -100,7 +100,7 @@ const onlyRetiresSomeone = (event: OldEvent) =>
   !event.expenseAdjustment &&
   !event.netWorthAdjustment;
 
-const toLifeEvent = (event: OldEvent, index: number): LifeEvent => ({
+const toPlanChange = (event: OldEvent, index: number): PlanChange => ({
   id: `imported-${index + 1}`,
   name: event.name,
   startDate: event.startDate,
@@ -138,7 +138,9 @@ export function importOldSettings(defaults: SavedPlan): SavedPlan {
       includeHiddenCategories: !!readText('ff-include-hidden-ynab-categories'),
     },
     people: namedPeople.length > 0 ? namedPeople : readUnnamedPerson(),
-    events: events.filter((e) => !onlyRetiresSomeone(e)).map(toLifeEvent),
+    planChanges: events
+      .filter((e) => !onlyRetiresSomeone(e))
+      .map(toPlanChange),
     tourSeen: readText('onboardingComplete') === 'true',
   };
 }

@@ -41,4 +41,5 @@ export default tseslint.config(
     packages: ['zod'],
     globals: ['localStorage'],
   }),
+  allowImports('plan', ['engine', 'ynab', 'storage']),
 );

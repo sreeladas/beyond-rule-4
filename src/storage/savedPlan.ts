@@ -27,7 +27,7 @@ const personSchema = z.object({
   retirementDate: z.iso.date().optional(),
 });
 
-const lifeEventSchema = z.object({
+const planChangeSchema = z.object({
   id: z.string(),
   name: z.string(),
   startDate: z.iso.date(),
@@ -43,13 +43,13 @@ const savedPlanSchema = z.object({
   version: z.literal(1),
   settings: settingsSchema,
   people: z.array(personSchema),
-  events: z.array(lifeEventSchema),
+  planChanges: z.array(planChangeSchema),
   tourSeen: z.boolean(),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
 export type HouseholdPerson = z.infer<typeof personSchema>;
-export type LifeEvent = z.infer<typeof lifeEventSchema>;
+export type PlanChange = z.infer<typeof planChangeSchema>;
 export type SavedPlan = z.infer<typeof savedPlanSchema>;
 
 const DEFAULT_PLAN: SavedPlan = {
@@ -63,7 +63,7 @@ const DEFAULT_PLAN: SavedPlan = {
     includeHiddenCategories: false,
   },
   people: [],
-  events: [],
+  planChanges: [],
   tourSeen: false,
 };
 

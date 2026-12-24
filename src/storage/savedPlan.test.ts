@@ -70,7 +70,7 @@ describe('saved plan', () => {
       people: [
         { name: '', birthdate: '1990-06-15', retirementDate: '2045-06-01' },
       ],
-      events: [
+      planChanges: [
         {
           id: 'imported-1',
           name: 'House',
@@ -87,29 +87,31 @@ describe('saved plan', () => {
     });
   });
 
-  it('moves old retirements to people and keeps other changes as life events', () => {
+  it('moves old retirements to people and keeps their other effects as plan changes', () => {
     stored.set('ff-birthdate', '{"year":1990,"month":6,"day":15}');
     storeOldEvents([
       oldEvent('2035-01-01', { retiringOwner: 'S' }),
       oldEvent('2042-01-01', { retiringOwner: 'J', monthlyAdjustment: 500 }),
     ]);
 
-    const { people, events } = loadPlan();
+    const { people, planChanges } = loadPlan();
 
     expect(people).toEqual([
       { name: 'S', retirementDate: '2035-01-01' },
       { name: 'J', retirementDate: '2042-01-01' },
     ]);
-    expect(events).toMatchObject([{ monthlySavingChange: 500 }]);
+    expect(planChanges).toMatchObject([{ monthlySavingChange: 500 }]);
   });
 
-  it('skips an old life event it cannot read and keeps the rest', () => {
+  it('skips an old adjustment it cannot read and keeps the rest', () => {
     storeOldEvents([
       oldEvent('soon', { monthlyAdjustment: 100 }),
       oldEvent('2030-01-01', { monthlyAdjustment: 200 }),
     ]);
 
-    expect(loadPlan().events).toMatchObject([{ monthlySavingChange: 200 }]);
+    expect(loadPlan().planChanges).toMatchObject([
+      { monthlySavingChange: 200 },
+    ]);
   });
 
   it.each(['{', '{"version":1}'])('starts fresh when "%s" is saved', (text) => {
