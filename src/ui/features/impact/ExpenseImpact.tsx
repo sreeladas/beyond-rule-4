@@ -94,7 +94,7 @@ const ImpactDetails = () => {
   );
 
   return (
-    <div className="mt-2 grid gap-4">
+    <div className="grid gap-4 px-4 py-3">
       {reachesFi && <p>{extraSpendingText(extraSpending, currency)}</p>}
       {alreadyFi ? (
         <p>You’ve already reached FI, so no cut would bring it sooner.</p>
@@ -142,8 +142,14 @@ export const ExpenseImpact = () => {
   if (!forecast) return null;
 
   return (
-    <section aria-labelledby={headingId} className="mt-8 text-sm">
-      <h2 id={headingId} className="text-xl font-semibold">
+    <section
+      aria-labelledby={headingId}
+      className="mt-8 rounded-xl border bg-card text-sm"
+    >
+      <h2
+        id={headingId}
+        className={`bg-muted px-4 py-3 text-xl font-semibold ${isOpen ? 'rounded-t-xl border-b' : 'rounded-xl'}`}
+      >
         <button
           type="button"
           className="flex w-full items-center justify-between"
