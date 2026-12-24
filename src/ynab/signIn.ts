@@ -16,15 +16,15 @@ export function startSignIn(clientId: string, appUrl: string) {
 }
 
 export function finishSignIn() {
-  const { hash, pathname, search } = window.location;
+  const { hash, pathname } = window.location;
   const response = new URLSearchParams(hash.slice(1));
   const token = response.get('access_token');
-  if (!token) return;
-  window.history.replaceState(null, '', pathname + search);
+  if (!token && pathname !== '/connect') return;
+  window.history.replaceState(null, '', '/');
 
   const expectedState = window.sessionStorage.getItem(STATE_KEY);
   window.sessionStorage.removeItem(STATE_KEY);
-  if (expectedState && response.get('state') === expectedState) {
+  if (token && expectedState && response.get('state') === expectedState) {
     window.sessionStorage.setItem(TOKEN_KEY, token);
   }
 }

@@ -14,9 +14,9 @@ beforeEach(() => {
   address = new URL(APP_URL);
   vi.stubGlobal('window', {
     get location() {
-      const { hash, pathname, search } = address;
+      const { hash, pathname } = address;
       const assign = (url: string) => (address = new URL(url));
-      return { hash, pathname, search, assign };
+      return { hash, pathname, assign };
     },
     history: {
       replaceState: (_state: null, _title: string, path: string) =>
@@ -41,7 +41,7 @@ describe('signing in to YNAB', () => {
     returnWith({ access_token: 'mine', state });
     finishSignIn();
     expect(savedToken()).toBe('mine');
-    expect(address.href).toBe(`${APP_URL}/connect`);
+    expect(address.href).toBe(`${APP_URL}/`);
 
     signOut();
     expect(savedToken()).toBeUndefined();
