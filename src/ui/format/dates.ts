@@ -6,8 +6,10 @@ const monthAndYear = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric',
 });
 
-const formatMonth = (month: Month) =>
+export const formatMonth = (month: Month) =>
   monthAndYear.format(new Date(Math.floor(month / 12), month % 12));
+
+export const formatYear = (month: Month) => String(Math.floor(month / 12));
 
 const shortMonthAndYear = new Intl.DateTimeFormat('en-CA', {
   month: 'short',

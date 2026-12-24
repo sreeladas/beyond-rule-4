@@ -1,5 +1,6 @@
 import { Header } from './components/Header';
 import { BudgetPicker } from './features/budget/BudgetPicker';
+import { NetWorthChart } from './features/chart/NetWorthChart';
 import { PlanChanges } from './features/plan-changes/PlanChanges';
 import { FiDates } from './features/summary/FiDates';
 
@@ -11,6 +12,7 @@ export const App = () => (
       <div className="grid gap-x-8 lg:grid-cols-12 lg:items-start">
         <div className="lg:sticky lg:top-0 lg:order-last lg:col-span-7 xl:col-span-8">
           <FiDates />
+          <NetWorthChart />
         </div>
         <div className="lg:col-span-5 xl:col-span-4">
           <PlanChanges />

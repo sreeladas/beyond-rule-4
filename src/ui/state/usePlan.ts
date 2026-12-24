@@ -1,5 +1,6 @@
 import { createContext, use, type Dispatch } from 'react';
 import type { Month } from '../../engine/month';
+import type { NetWorthPoint } from '../../results/netWorth';
 import type {
   HouseholdPerson,
   PlanChange,
@@ -19,12 +20,16 @@ export interface FiDates {
   lean: Month | null;
 }
 
-interface PlanContextValue {
+export interface Forecast {
+  fiDates: FiDates;
+  netWorth: NetWorthPoint[];
+}
+
+interface PlanContextValue extends Partial<Forecast> {
   settings: Settings;
   people: HouseholdPerson[];
   planChanges: PlanChange[];
   snapshot: Snapshot | undefined;
-  fiDates: FiDates | undefined;
   token: string | undefined;
   signInExpired: boolean;
   dispatch: Dispatch<PlanAction>;

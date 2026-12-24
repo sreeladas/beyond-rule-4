@@ -11,11 +11,12 @@ import { simulate } from '../../engine/simulate';
 import { assemblePlan } from '../../plan/assemblePlan';
 import { afterTaxLeanFiTarget, HORIZON_MONTHS } from '../../results/fi';
 import { fiMonth } from '../../results/milestones';
+import { netWorthUntilAfterFi } from '../../results/netWorth';
 import { loadPlan, savePlan, type SavedPlan } from '../../storage/savedPlan';
 import { loadSampleData, type Snapshot } from '../../ynab/load';
 import { savedToken, signOut } from '../../ynab/signIn';
 import { todaysDate } from '../format/dates';
-import { PlanContext, type FiDates, type PlanAction } from './usePlan';
+import { PlanContext, type Forecast, type PlanAction } from './usePlan';
 
 interface PlanState {
   savedPlan: SavedPlan;
@@ -62,20 +63,24 @@ const startingState = (savedPlan: SavedPlan): PlanState => {
   };
 };
 
-const expectedFiDates = (
+const expectedForecast = (
   snapshot: Snapshot,
   savedPlan: SavedPlan,
   today: string,
-): FiDates => {
+): Forecast => {
   const plan = assemblePlan(snapshot, savedPlan, today);
   const input = { ...plan.input, months: HORIZON_MONTHS };
   const simulation = simulate(
     input,
     steadyReturn(EXPECTED, plan.annualReturn, HORIZON_MONTHS),
   );
+  const full = fiMonth(simulation, input);
   return {
-    full: fiMonth(simulation, input),
-    lean: fiMonth(simulation, input, afterTaxLeanFiTarget(input, plan)),
+    fiDates: {
+      full,
+      lean: fiMonth(simulation, input, afterTaxLeanFiTarget(input, plan)),
+    },
+    netWorth: netWorthUntilAfterFi(simulation, input, plan, full),
   };
 };
 
@@ -101,8 +106,8 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
     document.documentElement.classList.toggle('dark', theme !== 'light');
   }, [theme]);
 
-  const fiDates = useMemo(
-    () => snapshot && expectedFiDates(snapshot, savedPlan, today),
+  const forecast = useMemo(
+    () => snapshot && expectedForecast(snapshot, savedPlan, today),
     [snapshot, savedPlan, today],
   );
 
@@ -112,12 +117,13 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       people: savedPlan.people,
       planChanges: savedPlan.planChanges,
       snapshot,
-      fiDates,
+      fiDates: forecast?.fiDates,
+      netWorth: forecast?.netWorth,
       token,
       signInExpired,
       dispatch,
     }),
-    [savedPlan, snapshot, fiDates, token, signInExpired],
+    [savedPlan, snapshot, forecast, token, signInExpired],
   );
 
   return <PlanContext value={value}>{children}</PlanContext>;
