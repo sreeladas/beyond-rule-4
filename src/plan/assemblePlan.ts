@@ -29,6 +29,7 @@ export interface AssembledPlan {
   eventsToCompare: EngineEvent[];
   annualReturn: number;
   leanAnnualSpending: number;
+  fiSpendingByCategory: { id: string; name: string; monthlyAmount: number }[];
   retirementMonth?: Month;
   peopleMissingBirthdates: string[];
 }
@@ -202,6 +203,13 @@ export const assemblePlan = (
     eventsToCompare: upcoming('compare'),
     annualReturn: settings.annualReturnPercent / 100,
     leanAnnualSpending: annualTotal(categories.map((c) => c.leanFiSpending)),
+    fiSpendingByCategory: categories
+      .filter((c) => c.fiSpending > 0)
+      .map(({ id, name, fiSpending }) => ({
+        id,
+        name,
+        monthlyAmount: fiSpending,
+      })),
     ...householdRetirement(people),
   };
 };

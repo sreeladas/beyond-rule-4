@@ -1,7 +1,7 @@
 import type { Month } from '../engine/month';
 import type { ReturnPath } from '../engine/returns';
 import { simulate } from '../engine/simulate';
-import type { EngineInput } from '../engine/types';
+import type { EngineInput, Simulation } from '../engine/types';
 import { afterTaxFiTarget, shareOfTargetNeededToCoast } from './fi';
 import { firstRowReachedAndKeptThroughLastEvent } from './milestones';
 
@@ -19,12 +19,12 @@ export interface CoastDates {
 
 const FIVE_YEARS = 60;
 
-const coastDate = (
+export const coastDate = (
+  simulation: Simulation,
   input: EngineInput,
   returns: ReturnPath,
   retirementMonth: Month,
 ): CoastDate => {
-  const simulation = simulate(input, returns);
   const target = afterTaxFiTarget(input);
   const shares = shareOfTargetNeededToCoast(
     returns,
@@ -61,12 +61,15 @@ export const coastDates = (
 ): CoastDates | undefined => {
   if (retirementMonth <= input.startMonth) return undefined;
 
-  const ifRetiring = (monthsLater: number) =>
-    coastDate(
-      withRetirementsMovedBy(input, monthsLater),
+  const ifRetiring = (monthsLater: number) => {
+    const moved = withRetirementsMovedBy(input, monthsLater);
+    return coastDate(
+      simulate(moved, returns),
+      moved,
       returns,
       retirementMonth + monthsLater,
     );
+  };
   return {
     asPlanned: ifRetiring(0),
     fiveYearsEarlier:

@@ -95,6 +95,22 @@ describe('assembling a plan', () => {
       eventsToCompare: [],
       annualReturn: 0.07,
       leanAnnualSpending: 27060,
+      fiSpendingByCategory: [
+        ['Housing', 'Rent', 1400],
+        ['Immediate Obligations', 'Groceries', 380],
+        ['Immediate Obligations', 'Electric', 75],
+        ['Immediate Obligations', 'Internet', 60],
+        ['Immediate Obligations', 'Phone', 50],
+        ['Transportation', 'Transportation', 130],
+        ['Transportation', 'Auto Insurance', 120],
+        ['True Expenses', 'Medical', 40],
+        ['Quality of Life Goals', 'Dining Out', 130],
+        ['Just for Fun', 'Fun Money', 150],
+      ].map(([group, name, monthlyAmount]) => ({
+        id: `${group}/${name}`,
+        name,
+        monthlyAmount,
+      })),
       peopleMissingBirthdates: [],
     });
   });

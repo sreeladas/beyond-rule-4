@@ -15,6 +15,10 @@ import {
   spendingAfterAllPlannedChanges,
 } from '../../results/fi';
 import { progressToGoals } from '../../results/goals';
+import {
+  impactOfCuttingEach,
+  monthsLaterIfSpendingMoreAndSavingTheSame,
+} from '../../results/impact';
 import { fiMonth } from '../../results/milestones';
 import { contributionToRetire } from '../../results/minimumContribution';
 import { netWorthUntilAfterFi } from '../../results/netWorth';
@@ -23,6 +27,8 @@ import { loadSampleData, type Snapshot } from '../../ynab/load';
 import { savedToken, signOut } from '../../ynab/signIn';
 import { todaysDate } from '../format/dates';
 import { PlanContext, type Forecast, type PlanAction } from './usePlan';
+
+const EXTRA_MONTHLY_SPENDING = 250;
 
 interface PlanState {
   savedPlan: SavedPlan;
@@ -101,6 +107,22 @@ const expectedForecast = (
             retirementMonth,
             goal.retirementMonth ?? retirementMonth,
           ),
+    expenseImpact: () => ({
+      categories: impactOfCuttingEach(
+        input,
+        plan.fiSpendingByCategory,
+        returns,
+        retirementMonth,
+      ),
+      extraSpending: {
+        monthlyAmount: EXTRA_MONTHLY_SPENDING,
+        monthsLater: monthsLaterIfSpendingMoreAndSavingTheSame(
+          input,
+          EXTRA_MONTHLY_SPENDING,
+          returns,
+        ),
+      },
+    }),
     needsRetirementDate: retirementMonth === undefined,
     spending: {
       now: input.annualSpending,

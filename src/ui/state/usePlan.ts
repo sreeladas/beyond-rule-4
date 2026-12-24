@@ -1,5 +1,6 @@
 import { createContext, use, type Dispatch } from 'react';
 import type { Goal, Progress } from '../../results/goals';
+import type { CategoryImpact } from '../../results/impact';
 import type { ContributionToRetire } from '../../results/minimumContribution';
 import type { NetWorthPoint } from '../../results/netWorth';
 import type {
@@ -16,9 +17,15 @@ export type PlanAction =
   | { type: 'replace-snapshot'; snapshot: Snapshot | undefined }
   | { type: 'sign-out'; expired: boolean };
 
+export interface ExpenseImpact {
+  categories: CategoryImpact[];
+  extraSpending: { monthlyAmount: number; monthsLater: number | null };
+}
+
 export interface Forecast {
   progress: Progress;
   contributionNeeded: (goal: Goal) => ContributionToRetire | undefined;
+  expenseImpact: () => ExpenseImpact;
   needsRetirementDate: boolean;
   spending: { now: number; afterPlanChanges: number };
   netWorth: NetWorthPoint[];
