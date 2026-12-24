@@ -12,15 +12,35 @@ import * as ynab from 'ynab';
 
 import { YnabApiService } from '../../../ynab-api/ynab-api.service';
 import { OwnerService } from '../../../household-split/services/owner.service';
-import { CalculateInput } from '../../models/calculate-input.model';
+import {
+  CalculateInput,
+  HouseholdMember,
+} from '../../models/calculate-input.model';
+import {
+  ContributionAdjustment,
+  parseStoredAdjustments,
+  serializeAdjustments,
+} from '../../models/contribution-adjustment.model';
 import {
   RoomCell,
   ContributionStream,
   ContributionTaxType,
   TaxAdvantagedType,
   TaxRatios,
+  TerminalSplitOptions,
+  DatedReshape,
   computeTerminalTaxRatios,
+  projectAccessibleBalance,
 } from '../../models/contribution-allocator';
+import {
+  applyEvents,
+  adjustmentToEvent,
+  toDatedReshapes,
+  toRetirements,
+  toHouseholdAdjustments,
+  toCostAdjustments,
+  exactYearsFromNow,
+} from '../../models/scenario-event';
 import { round } from '../../utilities/number-utility';
 import CategoryUtility from './category-utility';
 import NoteUtility, { Overrides } from './note-utility';
@@ -87,6 +107,11 @@ export class YnabComponent implements OnInit {
   public monthlyExpenses: number;
   public leanMonthlyExpenses: number;
   public contributionAdjustments: any[] = [];
+  // Accessible (taxable + tax-free) savings at today's scale; a net-worth
+  // withdrawal larger than this would have to tap tax-deferred accounts.
+  public accessibleNetWorth = 0;
+  private accessibleAtAdjustment = new WeakMap<ContributionAdjustment, number>();
+  public householdOwners: string[] = [];
   public expenses: {
     ynab: {
       monthly: number;
@@ -336,75 +361,117 @@ export class YnabComponent implements OnInit {
     result.inflationRate = Math.max(0, this.inflationRate / 100);
     result.contributionGrowthRate = this.contributionGrowthRate / 100;
 
-    // Honor per-person contribution room when any account declares it, deriving
-    // the terminal tax split (capped contributions overflow to taxable). With
-    // no room notes, fall back to the legacy point-in-time snapshot unchanged.
+    // Derive the terminal tax split by projecting bucket-tagged contributions
+    // forward to retirement (capped contributions overflow to taxable; uncapped
+    // when no room is declared). Only when there is nothing to project — no
+    // tagged contribution streams — fall back to the legacy point-in-time
+    // balance snapshot. A frozen snapshot is wrong whenever ongoing
+    // contributions skew toward one bucket, so it is a last resort, not the
+    // default.
     const yearsToRetirement = Math.max(
       0,
       Math.floor(result.retirementAge - result.currentAge),
     );
-    const allocated = this.calculateAllocatedTaxRatios(
+
+    // Only ENABLED rows shape the main forecast (disabled are ignored; compare
+    // rows are held back for the Scenario Comparison card). Their net-worth
+    // moves become DATED reshapes fed to the tax-bucket projection, so each
+    // drains the balance as of its own date and multiple stack in time order.
+    const enabled = (this.contributionAdjustments || []).filter(
+      (a) => (a.state ?? 'enabled') === 'enabled',
+    );
+    const householdMembers = this.buildHouseholdMembers();
+    this.householdOwners = householdMembers.map((m) => m.ownerCode);
+    result.householdMembers = householdMembers;
+    result.compareAdjustments = (this.contributionAdjustments || []).filter(
+      (a) => a.state === 'compare',
+    );
+
+    const projection = this.buildTaxProjectionOptions(
       yearsToRetirement,
       result.contributionGrowthRate,
+      toDatedReshapes(enabled),
+      {
+        retirements: toRetirements(enabled),
+        householdAdjustments: toHouseholdAdjustments(enabled),
+        owners: householdMembers.map((m) => m.ownerCode),
+        annualTakeHomeByOwner: householdMembers
+          .filter((m) => m.takeHome > 0)
+          .reduce(
+            (byOwner, m) => ({ ...byOwner, [m.ownerCode]: m.takeHome * 12 }),
+            {},
+          ),
+        annualCosts: result.annualExpenses,
+        costAdjustments: toCostAdjustments(enabled),
+        inflationRate: result.inflationRate,
+        taxDeferredCashRate: result.taxDeferredCashRate,
+        withdrawalTaxRates: result.withdrawalTaxRates,
+        annualReturnRate:
+          (1 + result.expectedAnnualGrowthRate) * (1 + result.inflationRate) - 1,
+      },
     );
-    this.allocation = allocated
+
+    // Contribution-only split (no withdrawals) drives the allocation display and
+    // the accessible-savings figure the per-row warning compares against; the
+    // final split additionally stacks the enabled withdrawals.
+    const contribOnly = projection
+      ? computeTerminalTaxRatios({ ...projection, reshapes: [] })
+      : null;
+    const allocatedFinal = projection
+      ? computeTerminalTaxRatios(projection)
+      : null;
+
+    this.allocation = contribOnly
       ? {
-          taxFree: allocated.taxFreeRatio,
-          taxDeferred: allocated.taxDeferredRatio,
-          taxable: allocated.investmentIncomeRatio,
+          taxFree: contribOnly.taxFreeRatio,
+          taxDeferred: contribOnly.taxDeferredRatio,
+          taxable: contribOnly.investmentIncomeRatio,
         }
       : null;
-    const taxRatios = allocated ?? this.calculateTaxRatios();
+    const taxRatios = allocatedFinal ?? this.calculateTaxRatios();
 
     if (taxRatios) {
       result.taxFreeRatio = taxRatios.taxFreeRatio;
       result.taxDeferredRatio = taxRatios.taxDeferredRatio;
       result.investmentIncomeRatio = taxRatios.investmentIncomeRatio;
     }
-
-    const storedAdjustments = this.loadContributionAdjustments();
-    if (storedAdjustments) {
-      result.contributionAdjustments = storedAdjustments;
-    }
+    result.taxProjection = projection ?? undefined;
 
     result.isUsingSampleData = this.isUsingSampleData;
-    result.roundAll();
-    this.calculateInputChange.emit(result);
+
+    // Accessible (taxable + tax-free) savings at today's scale — how much a
+    // withdrawal can cover before it must reach into tax-deferred accounts.
+    const accessibleRatios = contribOnly ?? taxRatios;
+    this.accessibleNetWorth = accessibleRatios
+      ? (accessibleRatios.taxFreeRatio +
+          accessibleRatios.investmentIncomeRatio) *
+        result.netWorth
+      : 0;
+    this.accessibleAtAdjustment = new WeakMap();
+    (this.contributionAdjustments || []).forEach((adj) =>
+      this.accessibleAtAdjustment.set(
+        adj,
+        this.projectedAccessible(adj, projection, enabled, result.inflationRate),
+      ),
+    );
+
+    // Fold the enabled rows' pool/contribution/expense effects (NOT tax ratios —
+    // the projection above already did those) into the emitted input.
+    const folded = applyEvents(result, enabled.map(adjustmentToEvent));
+
+    this.calculateInputChange.emit(folded);
   }
 
-  private loadContributionAdjustments() {
-    const stored = window.localStorage.getItem('ff-contribution-adjustments');
-    if (!stored) {
-      return [];
-    }
-    try {
-      const parsed = JSON.parse(stored);
-      return parsed.map((adj) => ({
-        name: adj.name,
-        startDate:
-          typeof adj.startDate === 'string'
-            ? new Date(adj.startDate)
-            : adj.startDate,
-        monthlyAdjustment: adj.monthlyAdjustment,
-      }));
-    } catch (e) {
-      console.error('Failed to parse contribution adjustments', e);
-      return [];
-    }
+  private loadContributionAdjustments(): ContributionAdjustment[] {
+    return parseStoredAdjustments(
+      window.localStorage.getItem('ff-contribution-adjustments'),
+    );
   }
 
-  saveContributionAdjustments(adjustments) {
-    const serialized = adjustments.map((adj) => ({
-      name: adj.name,
-      startDate:
-        adj.startDate instanceof Date
-          ? adj.startDate.toISOString().split('T')[0]
-          : adj.startDate,
-      monthlyAdjustment: adj.monthlyAdjustment,
-    }));
+  saveContributionAdjustments(adjustments: ContributionAdjustment[]) {
     window.localStorage.setItem(
       'ff-contribution-adjustments',
-      JSON.stringify(serialized),
+      serializeAdjustments(adjustments),
     );
     this.recalculate();
   }
@@ -415,9 +482,63 @@ export class YnabComponent implements OnInit {
       {
         name: '',
         startDate: new Date(),
+        endDate: undefined,
         monthlyAdjustment: 0,
+        fixedPayment: false,
+        retiringOwner: undefined,
+        expenseAdjustment: 0,
+        netWorthAdjustment: 0,
+        state: 'enabled',
       },
     ];
+    this.saveContributionAdjustments(this.contributionAdjustments);
+  }
+
+  setAdjustmentState(index: number, state: 'enabled' | 'disabled' | 'compare') {
+    this.contributionAdjustments[index].state = state;
+    this.saveContributionAdjustments(this.contributionAdjustments);
+  }
+
+  // True when this row's net-worth withdrawal is bigger than the accessible
+  // (taxable + tax-free) savings, so it would have to reach into tax-deferred
+  // accounts (RRSP/401k) that are usually locked until retirement. Disabled rows
+  // never warn.
+  netWorthTapsTaxDeferred(adj): boolean {
+    if ((adj.state || 'enabled') === 'disabled') {
+      return false;
+    }
+    const amount = adj.netWorthAdjustment || 0;
+    const accessible =
+      this.accessibleAtAdjustment.get(adj) ?? this.accessibleNetWorth;
+    return amount < 0 && -amount > accessible;
+  }
+
+  // Taxable + tax-free savings projected to the row's start date (contributions
+  // and returns), net of enabled withdrawals dated up to then, in today's dollars.
+  private projectedAccessible = (
+    adj: ContributionAdjustment,
+    projection: TerminalSplitOptions | null,
+    enabled: ContributionAdjustment[],
+    inflationRate: number,
+  ): number => {
+    if (!projection) {
+      return this.accessibleNetWorth;
+    }
+    const year = exactYearsFromNow(adj.startDate, Date.now());
+    const earlier = enabled.filter(
+      (a) => a !== adj && new Date(a.startDate) <= new Date(adj.startDate),
+    );
+    const nominal = projectAccessibleBalance(
+      { ...projection, reshapes: toDatedReshapes(earlier) },
+      year,
+    );
+    return nominal / Math.pow(1 + inflationRate, year);
+  };
+
+  setAdjustmentEndDate(index: number, dateString: string) {
+    this.contributionAdjustments[index].endDate = dateString
+      ? new Date(dateString)
+      : undefined;
     this.saveContributionAdjustments(this.contributionAdjustments);
   }
 
@@ -785,24 +906,75 @@ export class YnabComponent implements OnInit {
     };
   }
 
-  // Realized terminal tax split honoring per-person contribution room. Returns
-  // null when no account declares room (no `ff room` note), so the caller can
-  // fall back to the static balance snapshot.
-  private calculateAllocatedTaxRatios(
+  // Inputs to the time-stepped terminal tax-split projection, honoring per-person
+  // contribution room and stacking the given dated reshapes. Returns null when no
+  // account declares a bucket-tagged stream, so the caller falls back to the
+  // static balance snapshot (where dated reshaping isn't modeled).
+  private buildTaxProjectionOptions(
     years: number,
     contributionGrowthRate: number,
-  ): TaxRatios | null {
-    const cells = this.buildRoomCells();
-    if (cells.length === 0) {
+    reshapes: DatedReshape[],
+    retirementPhase: Pick<
+      TerminalSplitOptions,
+      | 'retirements'
+      | 'householdAdjustments'
+      | 'owners'
+      | 'annualTakeHomeByOwner'
+      | 'annualCosts'
+      | 'costAdjustments'
+      | 'inflationRate'
+      | 'taxDeferredCashRate'
+      | 'withdrawalTaxRates'
+      | 'annualReturnRate'
+    >,
+  ): TerminalSplitOptions | null {
+    const streams = this.buildContributionStreams();
+    // Nothing to project forward -> defer to the static balance snapshot.
+    // Otherwise always project: room cells cap the contributions that have a
+    // configured limit and leave the rest uncapped (an empty cells array means
+    // every stream lands fully in its own bucket).
+    if (streams.length === 0) {
       return null;
     }
-    return computeTerminalTaxRatios({
-      cells,
-      streams: this.buildContributionStreams(),
+    return {
+      cells: this.buildRoomCells(),
+      streams,
       startingBalances: this.getBalanceSplit(),
       years,
       contributionGrowthRate,
+      reshapes,
+      ...retirementPhase,
+    };
+  }
+
+  private buildHouseholdMembers(): HouseholdMember[] {
+    const members = new Map<string, HouseholdMember>();
+    this.accounts.controls.forEach((a) => {
+      const monthlyContribution = this.parseAmount(a.value.monthlyContribution);
+      const takeHome = this.parseAmount(a.value.takeHome);
+      if (!monthlyContribution && !takeHome) {
+        return;
+      }
+      const ownerCode = this.ownerService.ownerCodeForAccountName(a.value.name);
+      const member = members.get(ownerCode) ?? {
+        ownerCode,
+        monthlyContribution: 0,
+        payrollContribution: 0,
+        takeHome: 0,
+      };
+      member.monthlyContribution += monthlyContribution;
+      if (a.value.taxTreatment === 'tax-deferred') {
+        member.payrollContribution += monthlyContribution;
+      }
+      member.takeHome = Math.max(member.takeHome, takeHome);
+      members.set(ownerCode, member);
     });
+    return [...members.values()];
+  }
+
+  private parseAmount(value): number {
+    const parsed = Number.parseFloat(value);
+    return Number.isNaN(parsed) ? 0 : parsed;
   }
 
   // Per-person, per-type contribution-room cells. `ff limit` is the total
@@ -1005,6 +1177,7 @@ export class YnabComponent implements OnInit {
             roomLimit: overrides.roomLimit,
             roomGrowth: overrides.roomGrowth,
             income: overrides.income,
+            takeHome: overrides.takeHome,
           }),
         );
       });

@@ -1,6 +1,8 @@
 import { Component, OnInit, Input, OnChanges, SimpleChanges, } from '@angular/core';
 import { Forecast } from '../../models/forecast.model';
 import { CalculateInput } from '../../models/calculate-input.model';
+import { ExtraSpendingImpact, extraSpendingImpacts, lastSustained } from '../milestone-utility';
+import { monthsBetween } from '../../utilities/date-utility';
 
 @Component({
     selector: 'app-expense-impact',
@@ -14,6 +16,7 @@ export class ImpactComponent implements OnInit, OnChanges {
     @Input() forecast: Forecast;
 
     spendingCategoriesWithImpact;
+    extraSpending: ExtraSpendingImpact[] = [];
 
     ngOnInit() {
         this.calculateData();
@@ -24,6 +27,8 @@ export class ImpactComponent implements OnInit, OnChanges {
     }
 
     calculateData() {
+        this.extraSpending = extraSpendingImpacts(this.calculateInput, this.forecast);
+
         if (!this.calculateInput.budgetCategoryGroups) {
             return;
         }
@@ -72,6 +77,18 @@ export class ImpactComponent implements OnInit, OnChanges {
         });
     }
 
+    delayText(row: ExtraSpendingImpact): string {
+        if (row.delayMonths === null) {
+            return 'Never sustained';
+        }
+        if (row.fiDate <= new Date()) {
+            return 'Still FI';
+        }
+        const months = row.delayMonths % 12;
+        const years = (row.delayMonths - months) / 12;
+        return this.getTimeString(years, 'year') + this.getTimeString(months, 'month') || '<1 month';
+    }
+
     private getModifiedCalculateInput(fiSpendingReductionPerMonth: number): CalculateInput {
         // Start from a full copy so the counterfactual matches the baseline on
         // everything except the expense being cut: SWR, growth, net worth, lean
@@ -87,13 +104,11 @@ export class ImpactComponent implements OnInit, OnChanges {
     }
 
     private getFiForecast(forecast: Forecast, fiNumber: number) {
-        return forecast.monthlyForecasts.find(f => f.netWorth >= fiNumber);
+        return lastSustained(forecast, f => f.netWorth >= fiNumber);
     }
 
     private getImpactDateText(currentDate: Date, newDate: Date): string {
-        let monthDifference =
-            ((currentDate.getFullYear() - newDate.getFullYear()) * 12)
-            + (currentDate.getMonth() - newDate.getMonth());
+        let monthDifference = monthsBetween(newDate, currentDate);
 
         if (monthDifference === 0) {
             return '<1 month';

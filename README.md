@@ -55,5 +55,6 @@ Override values pulled from YNAB by adding commands to category or account notes
 | `FF + amount` | Category/Account Notes | Override balance or contribution with a specific amount |
 | `FF +` | Category/Account Notes | Include YNAB balance regardless of group name |
 | `FF +m amount` | Account Notes | Log a monthly contribution from an account |
+| `FF takehome amount` | Account Notes | Monthly pay after tax and RRSP/tax-deferred contributions (don't subtract TFSA or taxable). Once a partner retires, all household expenses are charged against it: any surplus is saved, any gap comes from RRSP contributions, then savings. Without it, that person keeps saving as today. Person = first word of account name |
 | `FF FI amount` | Category Notes | Override the FI budget for a category |
 | `FF LFI amount` | Category Notes | Override the Lean FI budget for a category |
