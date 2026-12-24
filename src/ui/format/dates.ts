@@ -1,4 +1,4 @@
-import type { Month } from '../../engine/month';
+import { parseMonth, type Month } from '../../engine/month';
 import { HORIZON_MONTHS } from '../../results/fi';
 
 const monthAndYear = new Intl.DateTimeFormat('en-CA', {
@@ -6,10 +6,23 @@ const monthAndYear = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric',
 });
 
+const formatMonth = (month: Month) =>
+  monthAndYear.format(new Date(Math.floor(month / 12), month % 12));
+
+const shortMonthAndYear = new Intl.DateTimeFormat('en-CA', {
+  month: 'short',
+  year: 'numeric',
+});
+
+export const formatShortMonth = (date: string) => {
+  const month = parseMonth(date);
+  return shortMonthAndYear.format(new Date(Math.floor(month / 12), month % 12));
+};
+
 export const formatReachedMonth = (month: Month | null) =>
   month === null
     ? `Not within ${HORIZON_MONTHS / 12} years`
-    : monthAndYear.format(new Date(Math.floor(month / 12), month % 12));
+    : formatMonth(month);
 
 export const todaysDate = () => {
   const now = new Date();

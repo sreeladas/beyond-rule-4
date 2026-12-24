@@ -156,6 +156,9 @@ const householdRetirement = (
       };
 };
 
+export const hasStarted = ({ startDate }: PlanChange, today: string) =>
+  startDate < today;
+
 export const assemblePlan = (
   snapshot: Snapshot,
   { settings, people, planChanges }: SavedPlan,
@@ -168,7 +171,7 @@ export const assemblePlan = (
   const roomIsLimited = household.some(({ owned }) => owned.some(hasRoomNote));
   const upcoming = (state: PlanChange['state']) =>
     planChanges
-      .filter((change) => change.state === state && change.startDate >= today)
+      .filter((change) => change.state === state && !hasStarted(change, today))
       .flatMap(splitPlanChange);
   const categories = categorySpending(
     snapshot.categoryGroups,

@@ -10,6 +10,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/DateField';
 import { Field } from '@/components/Field';
 import { usePlan } from '@/state/usePlan';
 
@@ -48,40 +49,6 @@ const nameProblem = ({ typedName, person, isSaved }: Row) => {
   return name === person.name
     ? undefined
     : 'Someone else already has this name.';
-};
-
-interface DateFieldProps {
-  label: string;
-  date?: string;
-  onChange: (date: string | undefined) => void;
-}
-
-const DateField = ({ label, date, onChange }: DateFieldProps) => {
-  const [isInvalid, setIsInvalid] = useState(false);
-  return (
-    <Field
-      label={label}
-      problem={
-        isInvalid ? 'Enter a full date between 1900 and 2199.' : undefined
-      }
-    >
-      {(input) => (
-        <Input
-          {...input}
-          type="date"
-          min="1900-01-01"
-          max="2199-12-31"
-          defaultValue={date}
-          onChange={({ target }) => {
-            if (!target.validity.valid) return;
-            setIsInvalid(false);
-            onChange(target.value || undefined);
-          }}
-          onBlur={({ target }) => setIsInvalid(!target.validity.valid)}
-        />
-      )}
-    </Field>
-  );
 };
 
 interface PersonRowProps {
@@ -216,19 +183,23 @@ const PeopleEditor = () => {
   );
 };
 
+export const ProfileContent = () => (
+  <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+    <DialogHeader>
+      <DialogTitle>Profile</DialogTitle>
+      <DialogDescription>
+        The people in your household. Changes save as you type.
+      </DialogDescription>
+    </DialogHeader>
+    <PeopleEditor />
+  </DialogContent>
+);
+
 export const ProfileDialog = () => (
   <Dialog>
     <DialogTrigger asChild>
       <Button variant="outline">Profile</Button>
     </DialogTrigger>
-    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-      <DialogHeader>
-        <DialogTitle>Profile</DialogTitle>
-        <DialogDescription>
-          The people in your household. Changes save as you type.
-        </DialogDescription>
-      </DialogHeader>
-      <PeopleEditor />
-    </DialogContent>
+    <ProfileContent />
   </Dialog>
 );
