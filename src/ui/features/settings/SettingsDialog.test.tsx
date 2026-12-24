@@ -47,6 +47,7 @@ it.each([
   [/Buffer on spending/, '10', { spendingBufferPercent: 10 }],
   [/Expected return/, '5', { annualReturnPercent: 5 }],
   [/Inflation \(/, '4', { inflationPercent: 4 }],
+  [/Yearly contribution increase/, '3', { contributionGrowthPercent: 3 }],
 ])('moves the FI dates and saves a change to %s', (label, value, saved) => {
   openSettings();
   const before = fiMonth();

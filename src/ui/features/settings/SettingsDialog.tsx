@@ -109,6 +109,18 @@ const AssumptionsEditor = () => {
           dispatch({ type: 'change-settings', changes: { inflationPercent } })
         }
       />
+      <PercentField
+        label="Yearly contribution increase"
+        hint="How much more you save each year. Take-home pay rises by the same amount. Below inflation, both lose value over time."
+        min={0}
+        percent={settings.contributionGrowthPercent}
+        onChange={(contributionGrowthPercent) =>
+          dispatch({
+            type: 'change-settings',
+            changes: { contributionGrowthPercent },
+          })
+        }
+      />
     </>
   );
 };
