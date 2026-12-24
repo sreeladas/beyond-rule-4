@@ -1,5 +1,10 @@
+import { ProfileDialog } from './features/profile/ProfileDialog';
+
 export const App = () => (
   <main className="mx-auto max-w-5xl p-6">
-    <h1 className="text-2xl font-semibold">fastFIREward</h1>
+    <header className="flex items-center justify-between gap-4">
+      <h1 className="text-2xl font-semibold">fastFIREward</h1>
+      <ProfileDialog />
+    </header>
   </main>
 );
