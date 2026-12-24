@@ -195,6 +195,7 @@ export const assemblePlan = (
       contributionGrowth: settings.contributionGrowthPercent / 100,
       inflation: settings.inflationPercent / 100,
       withdrawalRate: settings.withdrawalRatePercent / 100,
+      spendingBuffer: settings.spendingBufferPercent / 100,
       tax: DEFAULT_TAX_RATES,
       events: [...people.flatMap(toRetirement), ...upcoming('on')],
     },

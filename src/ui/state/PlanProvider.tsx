@@ -14,6 +14,7 @@ import {
   HORIZON_MONTHS,
   spendingAfterAllPlannedChanges,
 } from '../../results/fi';
+import { progressToGoals } from '../../results/goals';
 import { fiMonth } from '../../results/milestones';
 import { netWorthUntilAfterFi } from '../../results/netWorth';
 import { loadPlan, savePlan, type SavedPlan } from '../../storage/savedPlan';
@@ -78,12 +79,18 @@ const expectedForecast = (
   const simulation = simulate(input, returns);
   const reachesFi = fiMonth(simulation, input);
   const { retirementMonth } = plan;
+  const coast =
+    retirementMonth === undefined
+      ? undefined
+      : coastDates(input, returns, retirementMonth);
   return {
-    fiMonth: reachesFi,
-    coast:
-      retirementMonth === undefined
-        ? undefined
-        : coastDates(input, returns, retirementMonth),
+    progress: progressToGoals(
+      input,
+      returns,
+      simulation.rows[0]!,
+      reachesFi,
+      coast,
+    ),
     needsRetirementDate: retirementMonth === undefined,
     spending: {
       now: input.annualSpending,

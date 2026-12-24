@@ -26,6 +26,13 @@ describe('ff notes', () => {
     },
   );
 
+  it.each(['FF + 0', 'ff +0', 'ff c 0', 'ff contribution 0'])(
+    'reads "%s" as the balance to count',
+    (note) => {
+      expect(parseNote(note)).toEqual({ balanceToCount: 0 });
+    },
+  );
+
   it('reads 401k as a tax type', () => {
     expect(parseNote('ff 401k').taxType).toBe('tax-deferred');
   });
@@ -43,7 +50,6 @@ describe('ff notes', () => {
     'ff limt 30000',
     'ff limit abc',
     'ff limit',
-    'ff +500',
     'ff +tfsa 240',
     'limit 30000',
   ])('ignores "%s"', (note) => {

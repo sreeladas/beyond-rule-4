@@ -130,6 +130,7 @@ export function importOldSettings(defaults: SavedPlan): SavedPlan {
       contributionGrowthPercent:
         readNumber('ff-contribution-growth-rate') ??
         settings.contributionGrowthPercent,
+      spendingBufferPercent: settings.spendingBufferPercent,
       currency: readText('ff-currency'),
       budgetId: readText('ff-selected-budget'),
       monthsToAverage:

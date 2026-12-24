@@ -3,6 +3,7 @@ export type TaxType = 'tax-free' | 'tax-deferred' | 'taxable';
 type AmountField =
   | 'fiSpending'
   | 'leanFiSpending'
+  | 'balanceToCount'
   | 'monthlyContribution'
   | 'roomAvailable'
   | 'roomAddedPerYear'
@@ -34,6 +35,9 @@ const AMOUNT_FIELDS = new Map<string, AmountField>([
   ['l', 'leanFiSpending'],
   ['lfi', 'leanFiSpending'],
   ['lean', 'leanFiSpending'],
+  ['+', 'balanceToCount'],
+  ['c', 'balanceToCount'],
+  ['contribution', 'balanceToCount'],
   ['+m', 'monthlyContribution'],
   ['limit', 'roomAvailable'],
   ['roomlimit', 'roomAvailable'],
@@ -52,7 +56,10 @@ function readCommand(text: string) {
   const nameWithDigits = NAME_WITH_DIGITS.exec(command)?.[0] ?? '';
   const rest = command.slice(nameWithDigits.length);
   const match = AMOUNT.exec(rest);
-  const name = (nameWithDigits + rest.slice(0, match?.index)).trim();
+  const isPlusAmount = match?.index === 0 && match[0].startsWith('+');
+  const name = isPlusAmount
+    ? '+'
+    : (nameWithDigits + rest.slice(0, match?.index)).trim();
   const amount = match ? Number(match[0].replace(/[$,\s]/g, '')) : undefined;
   return { name, amount };
 }

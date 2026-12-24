@@ -20,7 +20,8 @@ export const spendingAfterAllPlannedChanges = (input: EngineInput): number =>
 export const afterTaxFiTarget = (
   input: EngineInput,
   annualSpending = spendingAfterAllPlannedChanges(input),
-): number => annualSpending / input.withdrawalRate;
+): number =>
+  (annualSpending * (1 + input.spendingBuffer)) / input.withdrawalRate;
 
 export const afterTaxLeanFiTarget = (
   input: EngineInput,

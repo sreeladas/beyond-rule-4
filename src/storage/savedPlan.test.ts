@@ -62,6 +62,7 @@ describe('saved plan', () => {
         annualReturnPercent: 6,
         inflationPercent: 0,
         contributionGrowthPercent: 0,
+        spendingBufferPercent: 0,
         currency: 'USD',
         budgetId: 'b1',
         monthsToAverage: 'all-complete',
@@ -112,6 +113,18 @@ describe('saved plan', () => {
     expect(loadPlan().planChanges).toMatchObject([
       { monthlySavingChange: 200 },
     ]);
+  });
+
+  it('keeps a plan saved before the spending buffer existed', () => {
+    const plan = loadPlan();
+    const older = {
+      ...plan.settings,
+      withdrawalRatePercent: 3.5,
+      spendingBufferPercent: undefined,
+    };
+    stored.set('ff-plan', JSON.stringify({ ...plan, settings: older }));
+
+    expect(loadPlan().settings).toEqual({ ...older, spendingBufferPercent: 0 });
   });
 
   it.each(['{', '{"version":1}'])('starts fresh when "%s" is saved', (text) => {

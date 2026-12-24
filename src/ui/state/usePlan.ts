@@ -1,6 +1,5 @@
 import { createContext, use, type Dispatch } from 'react';
-import type { Month } from '../../engine/month';
-import type { CoastDates } from '../../results/coast';
+import type { Progress } from '../../results/goals';
 import type { NetWorthPoint } from '../../results/netWorth';
 import type {
   HouseholdPerson,
@@ -17,8 +16,7 @@ export type PlanAction =
   | { type: 'sign-out'; expired: boolean };
 
 export interface Forecast {
-  fiMonth: Month | null;
-  coast: CoastDates | undefined;
+  progress: Progress;
   needsRetirementDate: boolean;
   spending: { now: number; afterPlanChanges: number };
   netWorth: NetWorthPoint[];

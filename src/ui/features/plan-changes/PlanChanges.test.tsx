@@ -13,8 +13,17 @@ import {
   type SavedPlan,
 } from '../../../storage/savedPlan';
 import { PlanProvider } from '../../state/PlanProvider';
-import { CoreNumbers } from '../summary/CoreNumbers';
+import { usePlan } from '../../state/usePlan';
 import { PlanChanges } from './PlanChanges';
+
+const FiMonth = () => {
+  const { forecast } = usePlan();
+  return (
+    <output>
+      {forecast?.progress.goals.find(({ id }) => id === 'fi')?.month}
+    </output>
+  );
+};
 
 const inheritance: PlanChange = {
   id: 'inheritance',
@@ -31,7 +40,7 @@ const show = (saved: Partial<SavedPlan> = {}) => {
   savePlan({ ...loadPlan(), ...saved });
   render(
     <PlanProvider>
-      <CoreNumbers />
+      <FiMonth />
       <PlanChanges />
     </PlanProvider>,
   );
@@ -43,8 +52,8 @@ const click = (name: string) =>
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-const fiDate = () =>
-  screen.getByText('FI', { selector: 'dt' }).nextElementSibling!.textContent;
+const fiMonth = () =>
+  screen.getByRole('status', { hidden: true }).textContent;
 const savedChanges = () => loadPlan().planChanges;
 
 beforeEach(() => {
@@ -58,7 +67,7 @@ afterEach(() => {
 
 it('adds a change once it has a name and start date, and moves the FI date', () => {
   show();
-  const before = fiDate();
+  const before = fiMonth();
 
   click('Add a change');
   click('One-time amount');
@@ -70,19 +79,19 @@ it('adds a change once it has a name and start date, and moves the FI date', () 
   expect(savedChanges()).toMatchObject([
     { name: 'Inheritance', startDate: '2030-01-01', oneTimeAmount: 500000 },
   ]);
-  expect(fiDate()).not.toBe(before);
+  expect(fiMonth()).not.toBe(before);
 });
 
 it('leaves a change out of the FI date when it is off or compared', () => {
   show({ planChanges: [inheritance] });
-  const withChange = fiDate();
+  const withChange = fiMonth();
 
   click('Off');
-  const without = fiDate();
+  const without = fiMonth();
   expect(without).not.toBe(withChange);
 
   click('Compare');
-  expect(fiDate()).toBe(without);
+  expect(fiMonth()).toBe(without);
   expect(savedChanges()).toMatchObject([{ state: 'compare' }]);
 });
 

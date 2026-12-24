@@ -57,6 +57,7 @@ export interface EngineInput {
   contributionGrowth: number;
   inflation: number;
   withdrawalRate: number;
+  spendingBuffer: number;
   tax: TaxRates;
   events: EngineEvent[];
 }

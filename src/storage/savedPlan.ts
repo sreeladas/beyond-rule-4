@@ -8,6 +8,8 @@ const settingsSchema = z.object({
   annualReturnPercent: z.number(),
   inflationPercent: z.number(),
   contributionGrowthPercent: z.number(),
+  // Missing from plans saved before the buffer existed.
+  spendingBufferPercent: z.number().nonnegative().default(0),
   currency: z.string().optional(),
   budgetId: z.string().optional(),
   monthsToAverage: z.enum([
@@ -60,6 +62,7 @@ const DEFAULT_PLAN: SavedPlan = {
     annualReturnPercent: 7,
     inflationPercent: 2.5,
     contributionGrowthPercent: 0,
+    spendingBufferPercent: 0,
     monthsToAverage: 'last-12',
     includeHiddenCategories: false,
   },

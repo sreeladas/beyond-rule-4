@@ -6,7 +6,6 @@ import {
   screen,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { loadPlan, savePlan } from '../../../storage/savedPlan';
 import { PlanProvider } from '../../state/PlanProvider';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { NetWorthChart } from './NetWorthChart';
@@ -58,14 +57,4 @@ it('shows all 60 years once a change to the plan puts FI out of reach', async ()
   setExpectedReturn('0');
   hoverOverLastMonth();
   await screen.findByText('December 2086');
-});
-
-it('shows today’s FI and Coast numbers', () => {
-  savePlan({
-    ...loadPlan(),
-    people: [{ name: 'S', retirementDate: '2068-01-01' }],
-  });
-  showChart();
-  const amounts = screen.getAllByRole('definition').map((d) => d.textContent);
-  expect(amounts).toEqual(['$17,000', '$836,120', '$51,890']);
 });

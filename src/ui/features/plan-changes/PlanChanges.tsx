@@ -1,3 +1,4 @@
+import { ChevronDownIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { hasStarted } from '../../../plan/assemblePlan';
 import type { HouseholdPerson, PlanChange } from '../../../storage/savedPlan';
@@ -354,6 +355,8 @@ const retirementRow = ({ name, retirementDate }: HouseholdPerson) =>
 export const PlanChanges = () => {
   const { people, planChanges, dispatch } = usePlan();
   const headingId = useId();
+  const contentId = useId();
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const [draft, setDraft] = useState<PlanChange>();
   const [open, setOpen] = useState<{ id: string; sortDate: string }>();
 
@@ -434,16 +437,32 @@ export const PlanChanges = () => {
       aria-labelledby={headingId}
       className="mt-8 rounded-xl border bg-card"
     >
-      <div className="rounded-t-xl border-b bg-muted px-4 py-3">
+      <div
+        className={`bg-muted px-4 py-3 ${isCollapsed ? 'rounded-xl' : 'rounded-t-xl border-b'}`}
+      >
         <h2 id={headingId} className="text-xl font-semibold">
-          Plan changes
+          <button
+            type="button"
+            className="flex w-full items-center justify-between"
+            aria-expanded={!isCollapsed}
+            aria-controls={contentId}
+            onClick={() => setIsCollapsed(!isCollapsed)}
+          >
+            Plan changes
+            <ChevronDownIcon
+              className={`size-5 ${isCollapsed ? '' : 'rotate-180'}`}
+            />
+          </button>
         </h2>
-        <p className="text-sm text-muted-foreground">
+        <p
+          hidden={isCollapsed}
+          className="text-sm text-muted-foreground"
+        >
           What will change your saving or spending later, such as buying a home
           or paying off a mortgage.
         </p>
       </div>
-      <div className="grid gap-3 p-3">
+      <div id={contentId} hidden={isCollapsed} className="grid gap-3 p-3">
         <Dialog>
           {rows.length > 0 && (
             <ul className="grid gap-2">

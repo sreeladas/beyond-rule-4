@@ -68,6 +68,20 @@ describe('loading a budget', () => {
     });
   });
 
+  it('counts the balance in an asset account’s note instead of its own', async () => {
+    respondWith({
+      id: 'b1',
+      name: 'Home',
+      accounts: [
+        account('House', 'otherAsset', 'FF + 0'),
+        account('Shared fund', 'otherAsset', 'ff c 500'),
+      ],
+    });
+
+    const { accounts } = await loadBudget('token', 'b1');
+    expect(accounts.map((a) => a.savingsBalance)).toEqual([0, 500]);
+  });
+
   it('turns categories and months into spending', async () => {
     const group = { id: 'g1', name: 'Bills', hidden: false, deleted: false };
     respondWith({

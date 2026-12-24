@@ -18,6 +18,6 @@ export const formatShortMoney = (amount: number, currency: string) =>
     style: 'currency',
     currency,
     notation: 'compact',
-    maximumFractionDigits: 1,
-    trailingZeroDisplay: 'stripIfInteger',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   }).format(amount);

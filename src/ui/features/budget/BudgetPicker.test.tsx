@@ -11,8 +11,8 @@ import { savedToken } from '../../../ynab/signIn';
 import { App } from '../../App';
 import { PlanProvider } from '../../state/PlanProvider';
 
-const SAMPLE_FI = 'March 2064';
-const HOME_FI = 'December 2026';
+const SAMPLE_FI = '2%';
+const HOME_FI = '100%';
 
 const home = {
   id: 'home',
@@ -76,7 +76,7 @@ it('asks for a budget when the saved one is gone, then remembers the choice', as
 
   const menu = await screen.findByLabelText<HTMLSelectElement>('Budget');
   expect(menu.value).toBe('');
-  expect(screen.queryAllByRole('definition')).toEqual([]);
+  expect(screen.queryByText('Progress to FI')).toBeNull();
 
   fireEvent.change(menu, { target: { value: 'home' } });
   expect(await screen.findAllByText(HOME_FI)).not.toHaveLength(0);
@@ -154,11 +154,11 @@ it('averages spending over the months chosen', async () => {
     }),
   );
   openApp();
-  await screen.findByText('$2,400');
+  await screen.findByText('Yearly spending: $2,400');
 
   fireEvent.change(screen.getByLabelText('Average spending over'), {
     target: { value: 'current' },
   });
-  screen.getByText('$1,200');
+  screen.getByText('Yearly spending: $1,200');
   expect(loadPlan().settings.monthsToAverage).toBe('current');
 });

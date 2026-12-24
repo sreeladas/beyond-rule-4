@@ -3,6 +3,8 @@ import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
 import type { NetWorthPoint } from '../../../results/netWorth';
 import {
   ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
 } from '../../components/ui/chart';
@@ -11,17 +13,10 @@ import { formatShortMoney, formatWholeMoney } from '../../format/money';
 import { usePlan } from '../../state/usePlan';
 
 const LINES = [
-  {
-    key: 'netWorth',
-    label: 'Net worth',
-    nowLabel: 'Net worth now',
-    color: 'var(--chart-3)',
-    width: 2,
-  },
+  { key: 'netWorth', label: 'Net worth', color: 'var(--chart-3)', width: 2 },
   {
     key: 'fi',
     label: 'FI',
-    nowLabel: 'FI number now',
     color: 'var(--foreground)',
     width: 1.5,
     dashes: '6 4',
@@ -29,15 +24,13 @@ const LINES = [
   {
     key: 'coast',
     label: 'Coast FI',
-    nowLabel: 'Coast FI number now',
-    color: 'var(--muted-foreground)',
+    color: 'hsl(140 64% 43%)',
     width: 1.5,
     dashes: '2 3',
   },
 ] as const satisfies {
   key: keyof NetWorthPoint;
   label: string;
-  nowLabel: string;
   color: string;
   width: number;
   dashes?: string;
@@ -60,6 +53,13 @@ const LineKey = ({ line }: { line: ChartLine }) => (
   </span>
 );
 
+const CHART_CONFIG = Object.fromEntries(
+  LINES.map((line) => [
+    line.key,
+    { label: line.label, icon: () => <LineKey line={line} /> },
+  ]),
+);
+
 const MOST_YEAR_TICKS = 9;
 
 const yearTicks = (points: NetWorthPoint[]) => {
@@ -77,8 +77,7 @@ export const NetWorthChart = () => {
   if (!forecast) return null;
 
   const { netWorth } = forecast;
-  const [now] = netWorth;
-  const lines = LINES.filter(({ key }) => now?.[key] !== undefined);
+  const lines = LINES.filter(({ key }) => netWorth[0]?.[key] !== undefined);
 
   return (
     <section aria-labelledby={headingId} className="mt-8">
@@ -86,21 +85,8 @@ export const NetWorthChart = () => {
         Net worth
       </h2>
       <p className="text-sm text-muted-foreground">In today’s dollars</p>
-      <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
-        {lines.map((line) => (
-          <div key={line.key}>
-            <dt className="flex items-center gap-2 text-sm text-muted-foreground">
-              <LineKey line={line} />
-              {line.nowLabel}
-            </dt>
-            <dd className="text-lg font-semibold">
-              {formatWholeMoney(now![line.key]!, currency)}
-            </dd>
-          </div>
-        ))}
-      </dl>
       <ChartContainer
-        config={{}}
+        config={CHART_CONFIG}
         className="mt-4 aspect-auto h-80 w-full"
       >
         <LineChart data={netWorth} margin={{ top: 8, right: 16, left: 8 }}>
@@ -145,6 +131,7 @@ export const NetWorthChart = () => {
               />
             }
           />
+          <ChartLegend itemSorter={null} content={<ChartLegendContent />} />
           {lines.map((line) => (
             <Line
               key={line.key}

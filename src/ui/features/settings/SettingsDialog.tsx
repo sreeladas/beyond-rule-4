@@ -77,6 +77,18 @@ const AssumptionsEditor = () => {
         }
       />
       <PercentField
+        label="Buffer on spending"
+        hint="Raises your FI and Coast FI numbers by this much, without changing what you save."
+        min={0}
+        percent={settings.spendingBufferPercent}
+        onChange={(spendingBufferPercent) =>
+          dispatch({
+            type: 'change-settings',
+            changes: { spendingBufferPercent },
+          })
+        }
+      />
+      <PercentField
         label="Expected return, after inflation"
         hint="If you expect 9.5% a year and inflation is 2.5%, enter 7."
         min={0}

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -23,26 +24,70 @@ const show = (saved: Partial<SavedPlan> = {}) => {
   );
 };
 
-const valueOf = (name: string) =>
-  screen.getByText(name, { selector: 'dt' }).nextElementSibling!.textContent;
+const goal = (name: RegExp) => screen.getByRole('button', { name });
+
+const tooltip = () => screen.queryByRole('tooltip')?.textContent;
 
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   localStorage.clear();
   sessionStorage.clear();
   vi.setSystemTime(new Date(2026, 11, 24));
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
-it('shows the FI date and yearly spending for the sample data', () => {
+it('shows how far along each goal is, and whether it is on track', () => {
+  show({ people: [{ name: 'S', retirementDate: '2068-01-01' }] });
+  goal(/^Coast FI, 5 years later\s*45%\s*On track$/);
+  goal(/^Coast FI\s*32%\s*On track$/);
+  goal(/^Coast FI, 5 years earlier\s*23%\s*Behind$/);
+  goal(/^FI\s*2%\s*On track$/);
+});
+
+it('gives the amount and date for a goal while it is held on a phone', () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 24) });
   show();
-  expect(valueOf('FI')).toBe('March 2064');
-  expect(valueOf('Yearly spending')).toBe('$30,420');
+  const touch = { pointerType: 'touch' };
+
+  fireEvent.pointerDown(goal(/^FI/), touch);
+  expect(tooltip()).toBeUndefined();
+
+  act(() => vi.advanceTimersByTime(500));
+  expect(tooltip()).toMatch(/\$836,120.*March 2064/);
+
+  fireEvent.pointerUp(goal(/^FI/), touch);
+  expect(tooltip()).toBeUndefined();
+});
+
+it('adds the buffer to what FI needs, not to spending', () => {
+  const { settings } = loadPlan();
+  show({ settings: { ...settings, spendingBufferPercent: 10 } });
+  screen.getByText('Yearly spending: $30,420, plus 10% buffer');
+  fireEvent.focus(goal(/^FI/));
+  expect(tooltip()).toMatch(/\$919,732/);
+});
+
+it('keeps a tapped goal highlighted until it is tapped again', () => {
+  show();
+  const isHighlighted = () => goal(/^FI/).getAttribute('aria-pressed');
+  fireEvent.click(goal(/^FI/));
+  expect(isHighlighted()).toBe('true');
+  fireEvent.click(goal(/^FI/));
+  expect(isHighlighted()).toBe('false');
 });
 
 it('asks for a retirement date, then shows Coast without closing Profile', () => {
@@ -55,12 +100,7 @@ it('asks for a retirement date, then shows Coast without closing Profile', () =>
   type(/Retirement date/, '2070-01-01');
 
   screen.getByRole('dialog');
-  expect(valueOf('Coast FI')).toMatch(/still retire in January 2070/);
-});
-
-it('says when saving until retirement is not enough', () => {
-  show({ people: [{ name: 'S', retirementDate: '2040-01-01' }] });
-  expect(valueOf('Coast FI')).toMatch(/^Not in time/);
+  screen.getByText('Coast FI');
 });
 
 it('shows yearly spending after plan changes that alter it', () => {
@@ -78,5 +118,5 @@ it('shows yearly spending after plan changes that alter it', () => {
       },
     ],
   });
-  expect(valueOf('Yearly spending')).toBe('$30,420$36,420 after plan changes');
+  screen.getByText('Yearly spending: $30,420, $36,420 after plan changes');
 });

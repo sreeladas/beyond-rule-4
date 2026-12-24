@@ -16,6 +16,7 @@ export const testInput = (
   contributionGrowth: 0,
   inflation: 0,
   withdrawalRate: 0.04,
+  spendingBuffer: 0,
   tax: DEFAULT_TAX_RATES,
   events: [],
   ...overrides,

@@ -58,13 +58,18 @@ const toSnapshot = (budget: YnabBudget): Snapshot => ({
   currency: budget.currency_format?.iso_code,
   accounts: (budget.accounts ?? [])
     .filter((account) => !account.closed && !account.deleted)
-    .map(({ id, name, type, balance, note }) => ({
-      id,
-      name,
-      savingsBalance:
-        type === ynab.AccountType.OtherAsset ? milliunitsToDollars(balance) : 0,
-      settings: parseNote(note),
-    })),
+    .map(({ id, name, type, balance, note }) => {
+      const settings = parseNote(note);
+      return {
+        id,
+        name,
+        savingsBalance:
+          type === ynab.AccountType.OtherAsset
+            ? (settings.balanceToCount ?? milliunitsToDollars(balance))
+            : 0,
+        settings,
+      };
+    }),
   categoryGroups: (budget.category_groups ?? []).map((group) => ({
     ...group,
     categories: (budget.categories ?? []).filter(
