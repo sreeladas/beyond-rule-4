@@ -9,6 +9,7 @@ import {
 import { EXPECTED, steadyReturn } from '../../engine/returns';
 import { simulate } from '../../engine/simulate';
 import { assemblePlan } from '../../plan/assemblePlan';
+import { agesIn } from '../../results/ages';
 import { coastDates } from '../../results/coast';
 import {
   HORIZON_MONTHS,
@@ -24,7 +25,7 @@ import {
   contributionToRetire,
   totalMonthlyContribution,
 } from '../../results/minimumContribution';
-import { netWorthUntilAfterFi } from '../../results/netWorth';
+import { netWorthOverTime } from '../../results/netWorth';
 import { loadPlan, savePlan, type SavedPlan } from '../../storage/savedPlan';
 import { loadSampleData, type Snapshot } from '../../ynab/load';
 import { savedToken, signOut } from '../../ynab/signIn';
@@ -132,7 +133,8 @@ const expectedForecast = (
       afterPlanChanges: spendingAfterAllPlannedChanges(input),
     },
     monthlyContribution: totalMonthlyContribution(input),
-    netWorth: netWorthUntilAfterFi(
+    agesIn: (month) => agesIn(month, savedPlan.people),
+    netWorth: netWorthOverTime(
       simulation,
       input,
       returns,

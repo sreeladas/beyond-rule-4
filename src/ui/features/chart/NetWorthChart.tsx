@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
+import type { PersonAge } from '../../../results/ages';
 import type { NetWorthPoint } from '../../../results/netWorth';
 import { Button } from '../../components/ui/button';
 import {
@@ -53,6 +54,12 @@ const LINES = [
     width: 1.5,
     dashes: '2 3',
   },
+  {
+    key: 'yearsAtCoast',
+    label: 'Years at Coast',
+    color: 'hsl(270 70% 65%)',
+    width: 2,
+  },
 ] as const satisfies {
   key: keyof NetWorthPoint;
   label: string;
@@ -84,6 +91,14 @@ const CHART_CONFIG = Object.fromEntries(
 
 const SHOWN_AT_FIRST: ChartLine['key'][] = ['netWorth', 'fi', 'coast'];
 
+const agesText = (ages: PersonAge[]) =>
+  ages
+    .map(({ name, age }) => (name ? `${name} is ${age}` : `Age ${age}`))
+    .join(', ');
+
+// About a fingertip on a phone.
+const SAME_SPOT_SHARE = 0.05;
+
 const MOST_YEAR_TICKS = 9;
 
 const yearTicks = (points: NetWorthPoint[]) => {
@@ -98,10 +113,13 @@ const yearTicks = (points: NetWorthPoint[]) => {
 export const NetWorthChart = () => {
   const { forecast, currency } = usePlan();
   const [shownKeys, setShownKeys] = useState(SHOWN_AT_FIRST);
+  const [pinnedIndex, setPinnedIndex] = useState<number>();
   const headingId = useId();
   if (!forecast) return null;
 
-  const { netWorth } = forecast;
+  const netWorth = shownKeys.includes('yearsAtCoast')
+    ? forecast.netWorth.untilYearsAtCoastEnd
+    : forecast.netWorth.untilAfterFi;
   const available = LINES.filter(
     ({ key }) => netWorth[0]?.[key] !== undefined,
   );
@@ -119,13 +137,29 @@ export const NetWorthChart = () => {
       <p className="text-sm text-muted-foreground">
         In today’s dollars
         {shownKeys.includes('contributions') &&
-          '. Contributions include what you have now.'}
+          '. Contributions include what you have now'}
+        {shownKeys.includes('yearsAtCoast') &&
+          '. Years at Coast is what you have now growing until FI, with nothing added or withdrawn'}
       </p>
       <ChartContainer
         config={CHART_CONFIG}
         className="mt-4 aspect-auto h-80 w-full"
       >
-        <LineChart data={netWorth} margin={{ top: 8, right: 16, left: 8 }}>
+        <LineChart
+          data={netWorth}
+          margin={{ top: 8, right: 16, left: 8 }}
+          // A tap clicks before a throttled mousemove has set the month.
+          throttledEvents={['touchmove']}
+          onClick={({ activeTooltipIndex }) => {
+            if (activeTooltipIndex == null) return;
+            const index = Number(activeTooltipIndex);
+            const isSameSpot =
+              pinnedIndex !== undefined &&
+              Math.abs(index - pinnedIndex) <=
+                netWorth.length * SAME_SPOT_SHARE;
+            setPinnedIndex(isSameSpot ? undefined : index);
+          }}
+        >
           <CartesianGrid vertical={false} />
           <XAxis
             dataKey="month"
@@ -145,11 +179,23 @@ export const NetWorthChart = () => {
           />
           <ChartTooltip
             isAnimationActive={false}
+            trigger={pinnedIndex === undefined ? 'hover' : 'click'}
             content={
               <ChartTooltipContent
-                labelFormatter={(_, [point]) =>
-                  formatMonth(point?.payload.month)
-                }
+                labelFormatter={(_, [point]) => {
+                  const month = point?.payload.month;
+                  const ages = forecast.agesIn(month);
+                  return (
+                    <>
+                      {formatMonth(month)}
+                      {ages.length > 0 && (
+                        <div className="font-normal text-muted-foreground">
+                          {agesText(ages)}
+                        </div>
+                      )}
+                    </>
+                  );
+                }}
                 formatter={(amount, _, { dataKey }) => {
                   const line = LINES.find(({ key }) => key === dataKey)!;
                   return (

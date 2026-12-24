@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { loadPlan, savePlan } from '../../../storage/savedPlan';
@@ -26,6 +28,9 @@ const hoverOverLastMonth = () =>
     clientX: RIGHT_EDGE,
     clientY: 50,
   });
+
+const settle = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 100)));
 
 const setExpectedReturn = (value: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
@@ -71,6 +76,42 @@ it('adds the lines that are off at first when they are turned on', async () => {
   const tooltip = (await screen.findByText('March 2069')).parentElement!;
   expect(tooltip.textContent).toBe(
     'March 2069Net worth$1,151,204Contributions$99,926Returns$1,051,278FI$844,432Coast FI, 5 years earlier$844,432Coast FI$844,432Coast FI, 5 years later$651,519',
+  );
+});
+
+it('follows Years at Coast to FI, ignoring retirements', async () => {
+  savePlan({
+    ...loadPlan(),
+    people: [{ name: 'S', retirementDate: '2068-01-01' }],
+  });
+  showChart();
+  fireEvent.click(screen.getByRole('button', { name: 'Years at Coast' }));
+  hoverOverLastMonth();
+  const amount = await screen.findByText(/^\$83\d,\d{3}$/);
+  expect(amount.parentElement!.textContent).toContain('Years at Coast');
+});
+
+it('keeps the month and ages open once the chart is tapped, until it is tapped again', async () => {
+  savePlan({
+    ...loadPlan(),
+    people: [
+      { name: 'S', birthdate: '1990-04-15' },
+      { name: 'J', birthdate: '1992-03-15' },
+    ],
+  });
+  showChart();
+  const chart = screen.getByRole('application', { hidden: true });
+  const lastMonth = { clientX: RIGHT_EDGE, clientY: 50 };
+  hoverOverLastMonth();
+  fireEvent.click(chart, lastMonth);
+  fireEvent.mouseLeave(chart);
+  await settle();
+  screen.getByText('S is 78, J is 77');
+
+  fireEvent.click(chart, lastMonth);
+  fireEvent.mouseLeave(chart);
+  await waitFor(() =>
+    expect(screen.queryByText('S is 78, J is 77')).toBeNull(),
   );
 });
 

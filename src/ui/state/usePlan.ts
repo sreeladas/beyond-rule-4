@@ -1,8 +1,10 @@
 import { createContext, use, type Dispatch } from 'react';
+import type { Month } from '../../engine/month';
+import type { PersonAge } from '../../results/ages';
 import type { Goal, Progress } from '../../results/goals';
 import type { CategoryImpact } from '../../results/impact';
 import type { ContributionToRetire } from '../../results/minimumContribution';
-import type { NetWorthPoint } from '../../results/netWorth';
+import type { NetWorthOverTime } from '../../results/netWorth';
 import type {
   HouseholdPerson,
   PlanChange,
@@ -29,7 +31,8 @@ export interface Forecast {
   needsRetirementDate: boolean;
   spending: { now: number; afterPlanChanges: number };
   monthlyContribution: number;
-  netWorth: NetWorthPoint[];
+  netWorth: NetWorthOverTime;
+  agesIn: (month: Month) => PersonAge[];
 }
 
 interface PlanContextValue {
