@@ -30,6 +30,7 @@ import {
   TerminalSplitOptions,
   DatedReshape,
   computeTerminalTaxRatios,
+  projectAccessibleBalance,
 } from '../../models/contribution-allocator';
 import {
   applyEvents,
@@ -37,6 +38,8 @@ import {
   toDatedReshapes,
   toRetirements,
   toHouseholdAdjustments,
+  toCostAdjustments,
+  exactYearsFromNow,
 } from '../../models/scenario-event';
 import { round } from '../../utilities/number-utility';
 import CategoryUtility from './category-utility';
@@ -107,6 +110,7 @@ export class YnabComponent implements OnInit {
   // Accessible (taxable + tax-free) savings at today's scale; a net-worth
   // withdrawal larger than this would have to tap tax-deferred accounts.
   public accessibleNetWorth = 0;
+  private accessibleAtAdjustment = new WeakMap<ContributionAdjustment, number>();
   public householdOwners: string[] = [];
   public expenses: {
     ynab: {
@@ -390,17 +394,18 @@ export class YnabComponent implements OnInit {
       {
         retirements: toRetirements(enabled),
         householdAdjustments: toHouseholdAdjustments(enabled),
+        owners: householdMembers.map((m) => m.ownerCode),
         annualTakeHomeByOwner: householdMembers
           .filter((m) => m.takeHome > 0)
           .reduce(
             (byOwner, m) => ({ ...byOwner, [m.ownerCode]: m.takeHome * 12 }),
             {},
           ),
-        annualCosts:
-          result.annualExpenses +
-          enabled.reduce((sum, a) => sum + (a.expenseAdjustment || 0), 0),
+        annualCosts: result.annualExpenses,
+        costAdjustments: toCostAdjustments(enabled),
         inflationRate: result.inflationRate,
         taxDeferredCashRate: result.taxDeferredCashRate,
+        withdrawalTaxRates: result.withdrawalTaxRates,
         annualReturnRate:
           (1 + result.expectedAnnualGrowthRate) * (1 + result.inflationRate) - 1,
       },
@@ -442,6 +447,13 @@ export class YnabComponent implements OnInit {
           accessibleRatios.investmentIncomeRatio) *
         result.netWorth
       : 0;
+    this.accessibleAtAdjustment = new WeakMap();
+    (this.contributionAdjustments || []).forEach((adj) =>
+      this.accessibleAtAdjustment.set(
+        adj,
+        this.projectedAccessible(adj, projection, enabled, result.inflationRate),
+      ),
+    );
 
     // Fold the enabled rows' pool/contribution/expense effects (NOT tax ratios —
     // the projection above already did those) into the emitted input.
@@ -472,6 +484,7 @@ export class YnabComponent implements OnInit {
         startDate: new Date(),
         endDate: undefined,
         monthlyAdjustment: 0,
+        fixedPayment: false,
         retiringOwner: undefined,
         expenseAdjustment: 0,
         netWorthAdjustment: 0,
@@ -495,8 +508,32 @@ export class YnabComponent implements OnInit {
       return false;
     }
     const amount = adj.netWorthAdjustment || 0;
-    return amount < 0 && -amount > this.accessibleNetWorth;
+    const accessible =
+      this.accessibleAtAdjustment.get(adj) ?? this.accessibleNetWorth;
+    return amount < 0 && -amount > accessible;
   }
+
+  // Taxable + tax-free savings projected to the row's start date (contributions
+  // and returns), net of enabled withdrawals dated up to then, in today's dollars.
+  private projectedAccessible = (
+    adj: ContributionAdjustment,
+    projection: TerminalSplitOptions | null,
+    enabled: ContributionAdjustment[],
+    inflationRate: number,
+  ): number => {
+    if (!projection) {
+      return this.accessibleNetWorth;
+    }
+    const year = exactYearsFromNow(adj.startDate, Date.now());
+    const earlier = enabled.filter(
+      (a) => a !== adj && new Date(a.startDate) <= new Date(adj.startDate),
+    );
+    const nominal = projectAccessibleBalance(
+      { ...projection, reshapes: toDatedReshapes(earlier) },
+      year,
+    );
+    return nominal / Math.pow(1 + inflationRate, year);
+  };
 
   setAdjustmentEndDate(index: number, dateString: string) {
     this.contributionAdjustments[index].endDate = dateString
@@ -881,10 +918,13 @@ export class YnabComponent implements OnInit {
       TerminalSplitOptions,
       | 'retirements'
       | 'householdAdjustments'
+      | 'owners'
       | 'annualTakeHomeByOwner'
       | 'annualCosts'
+      | 'costAdjustments'
       | 'inflationRate'
       | 'taxDeferredCashRate'
+      | 'withdrawalTaxRates'
       | 'annualReturnRate'
     >,
   ): TerminalSplitOptions | null {

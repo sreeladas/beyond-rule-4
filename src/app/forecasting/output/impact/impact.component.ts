@@ -1,7 +1,7 @@
 import { Component, OnInit, Input, OnChanges, SimpleChanges, } from '@angular/core';
 import { Forecast } from '../../models/forecast.model';
 import { CalculateInput } from '../../models/calculate-input.model';
-import { lastSustained } from '../milestone-utility';
+import { ExtraSpendingImpact, extraSpendingImpacts, lastSustained } from '../milestone-utility';
 import { monthsBetween } from '../../utilities/date-utility';
 
 @Component({
@@ -16,6 +16,7 @@ export class ImpactComponent implements OnInit, OnChanges {
     @Input() forecast: Forecast;
 
     spendingCategoriesWithImpact;
+    extraSpending: ExtraSpendingImpact[] = [];
 
     ngOnInit() {
         this.calculateData();
@@ -26,6 +27,8 @@ export class ImpactComponent implements OnInit, OnChanges {
     }
 
     calculateData() {
+        this.extraSpending = extraSpendingImpacts(this.calculateInput, this.forecast);
+
         if (!this.calculateInput.budgetCategoryGroups) {
             return;
         }
@@ -72,6 +75,18 @@ export class ImpactComponent implements OnInit, OnChanges {
                 isFi
             };
         });
+    }
+
+    delayText(row: ExtraSpendingImpact): string {
+        if (row.delayMonths === null) {
+            return 'Never sustained';
+        }
+        if (row.fiDate <= new Date()) {
+            return 'Still FI';
+        }
+        const months = row.delayMonths % 12;
+        const years = (row.delayMonths - months) / 12;
+        return this.getTimeString(years, 'year') + this.getTimeString(months, 'month') || '<1 month';
     }
 
     private getModifiedCalculateInput(fiSpendingReductionPerMonth: number): CalculateInput {

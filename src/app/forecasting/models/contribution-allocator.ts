@@ -46,6 +46,7 @@ export class ContributionAllocator {
   private readonly annualGrowth = new Map<string, number>();
   private readonly split: TerminalSplit;
   private currentYear = 0;
+  private lastFundedRatios: TaxRatios | null = null;
 
   // `startingBalances` seed the terminal split with dollars already sitting in
   // each wrapper today (not subject to room). Cells with no entry are UNCAPPED:
@@ -117,21 +118,25 @@ export class ContributionAllocator {
   // Positive = a withdrawal draining accessible buckets first (taxable ->
   // tax-free -> tax-deferred); negative = a deposit (windfall) landing in
   // taxable. Called from the year loop so it sees the balances built up by every
-  // contribution allocated so far — i.e. "as of the withdrawal date".
-  reshape(amount: number): void {
+  // contribution allocated so far — i.e. "as of the withdrawal date". With
+  // `taxRates`, a withdrawal is spending money: each bucket is drained by enough
+  // extra to cover its own tax.
+  reshape(amount: number, taxRates: Partial<TerminalSplit> = {}): void {
     if (amount < 0) {
       this.split.taxable += -amount;
       return;
     }
+    this.lastFundedRatios = this.getRatios();
     let remaining = amount;
     const order: (keyof TerminalSplit)[] = ['taxable', 'taxFree', 'taxDeferred'];
     for (const bucket of order) {
       if (remaining <= 0) {
         break;
       }
-      const take = Math.min(this.split[bucket], remaining);
+      const keptAfterTax = 1 - (taxRates[bucket] ?? 0);
+      const take = Math.min(this.split[bucket], remaining / keptAfterTax);
       this.split[bucket] -= take;
-      remaining -= take;
+      remaining -= take * keptAfterTax;
     }
     // Any shortfall beyond the drained buckets is dropped — you cannot pull out
     // what is not there.
@@ -173,11 +178,13 @@ export class ContributionAllocator {
     return { ...this.split };
   }
 
+  // Once withdrawals empty every bucket, the mix just before that still describes
+  // how the money was taxed. Null only when there was never any money.
   getRatios(): TaxRatios | null {
     const total =
       this.split.taxFree + this.split.taxDeferred + this.split.taxable;
     if (total <= 0) {
-      return null;
+      return this.lastFundedRatios;
     }
     return {
       taxFreeRatio: this.split.taxFree / total,
@@ -206,20 +213,32 @@ export interface TerminalSplitOptions {
   reshapes?: DatedReshape[];
   retirements?: Retirement[];
   householdAdjustments?: HouseholdAdjustment[];
+  // Everyone whose retirement ends household saving once all have retired;
+  // defaults to the owners of the streams and take-home pay.
+  owners?: string[];
   annualTakeHomeByOwner?: Record<string, number>;
   annualCosts?: number;
+  costAdjustments?: CostAdjustment[];
   inflationRate?: number;
   taxDeferredCashRate?: number;
+  withdrawalTaxRates?: Partial<TerminalSplit>;
   annualReturnRate?: number; // nominal
 }
 
-// A dated monthly contribution adjustment with no owner, in nominal dollars
-// per year. Active for years after startYear through endYear (open-ended when
+// A dated monthly contribution adjustment with no owner, in today's dollars per
+// year unless fixedPayment (nominal). Active for years after startYear through endYear (open-ended when
 // absent).
 export interface HouseholdAdjustment {
   startYear: number;
   endYear?: number;
   annualContribution: number;
+  fixedPayment?: boolean;
+}
+
+// Today's dollars; active for years after startYear.
+export interface CostAdjustment {
+  startYear: number;
+  annualAmount: number;
 }
 
 export interface Retirement {
@@ -230,13 +249,13 @@ export interface Retirement {
 // Mirrors Forecast's retirement phase: retired owners stop; working owners with
 // take-home keep their tax-deferred (payroll) streams and replace the rest with
 // their share of take-home minus costs; those without keep saving as today. A
-// shortfall first shrinks payroll streams, then is a withdrawal, which doesn't
-// reshape the split here.
+// shortfall first shrinks payroll streams; the rest is returned as `shortfall`,
+// in after-tax dollars. Once everyone has retired, all costs are shortfall.
 function streamsForYear(
   opts: TerminalSplitOptions,
   year: number,
   growthMultiplier: number,
-): ContributionStream[] {
+): { streams: ContributionStream[]; shortfall: number } {
   const grow = (stream: ContributionStream): ContributionStream => ({
     ...stream,
     annualContribution: stream.annualContribution * growthMultiplier,
@@ -247,16 +266,29 @@ function streamsForYear(
       .map((r) => r.ownerCode),
   );
   if (retired.size === 0) {
-    return opts.streams.map(grow);
+    return { streams: opts.streams.map(grow), shortfall: 0 };
   }
 
   const takeHome = opts.annualTakeHomeByOwner ?? {};
+  const realCosts = (opts.costAdjustments ?? [])
+    .filter((c) => c.startYear < year)
+    .reduce((sum, c) => sum + c.annualAmount, opts.annualCosts ?? 0);
+  const costs =
+    realCosts * Math.pow(1 + (opts.inflationRate ?? 0), year - 1);
+  const owners = opts.owners ?? [
+    ...opts.streams.map((s) => s.ownerCode),
+    ...Object.keys(takeHome),
+  ];
+  if (owners.every((owner) => retired.has(owner))) {
+    return { streams: [], shortfall: costs };
+  }
+
   const isPayroll = (s: ContributionStream) => s.type === 'tax-deferred';
   const working = opts.streams.filter((s) => !retired.has(s.ownerCode));
   const keepSaving = working.filter((s) => !(s.ownerCode in takeHome)).map(grow);
   const workingOwners = Object.keys(takeHome).filter((o) => !retired.has(o));
   if (workingOwners.length === 0) {
-    return keepSaving;
+    return { streams: keepSaving, shortfall: 0 };
   }
   const payroll = working
     .filter((s) => s.ownerCode in takeHome && isPayroll(s))
@@ -265,14 +297,15 @@ function streamsForYear(
     (sum, owner) => sum + takeHome[owner] * growthMultiplier,
     0,
   );
-  const costs =
-    (opts.annualCosts ?? 0) * Math.pow(1 + (opts.inflationRate ?? 0), year - 1);
   const surplus = totalTakeHome - costs;
   if (surplus <= 0) {
-    return [
-      ...keepSaving,
-      ...redirectPayroll(payroll, -surplus, opts.taxDeferredCashRate ?? 1),
-    ];
+    const cashRate = opts.taxDeferredCashRate ?? 1;
+    const payrollCash =
+      payroll.reduce((sum, s) => sum + s.annualContribution, 0) * cashRate;
+    return {
+      streams: [...keepSaving, ...redirectPayroll(payroll, -surplus, cashRate)],
+      shortfall: Math.max(0, -surplus - payrollCash),
+    };
   }
 
   const result = [...keepSaving, ...payroll];
@@ -303,7 +336,7 @@ function streamsForYear(
       });
     }
   }
-  return result;
+  return { streams: result, shortfall: 0 };
 }
 
 function redirectPayroll(
@@ -323,6 +356,47 @@ function redirectPayroll(
   }));
 }
 
+// Net of all active household adjustments, in that year's nominal dollars.
+const householdContributionForYear = (
+  opts: TerminalSplitOptions,
+  year: number,
+): number => {
+  const inflator = Math.pow(1 + (opts.inflationRate ?? 0), year - 1);
+  return (opts.householdAdjustments ?? [])
+    .filter(
+      (a) =>
+        a.startYear < year && (a.endYear === undefined || year <= a.endYear),
+    )
+    .reduce(
+      (sum, a) => sum + a.annualContribution * (a.fixedPayment ? 1 : inflator),
+      0,
+    );
+};
+
+// Saving less cuts the most accessible contributions first, in the same order
+// withdrawals drain balances. `uncovered` is what no contribution could absorb.
+const trimStreams = (
+  streams: ContributionStream[],
+  reduction: number,
+): { streams: ContributionStream[]; uncovered: number } => {
+  const order: ContributionTaxType[] = ['taxable', 'tax-free', 'tax-deferred'];
+  let uncovered = reduction;
+  const trimmedByType = order.map((type) => {
+    const ofType = streams.filter((s) => s.type === type);
+    const total = ofType.reduce((sum, s) => sum + s.annualContribution, 0);
+    const cut = Math.min(total, uncovered);
+    uncovered -= cut;
+    return cut > 0
+      ? ofType.map((s) => ({
+          ...s,
+          annualContribution: s.annualContribution * (1 - cut / total),
+        }))
+      : ofType;
+  });
+  const trimmed = trimmedByType.reduce((all, group) => [...all, ...group], []);
+  return { streams: trimmed, uncovered };
+};
+
 // Runs the allocator forward to retirement and returns the realized tax ratios.
 // Approximates the fiNumber fixed point by evaluating the split at the
 // retirement horizon (a fixed number of years), rather than iterating on the
@@ -331,13 +405,42 @@ function redirectPayroll(
 export function computeTerminalTaxRatios(
   opts: TerminalSplitOptions,
 ): TaxRatios | null {
+  const { allocator, applyReshapesThrough } = runProjection(
+    opts,
+    Math.max(0, Math.floor(opts.years)),
+  );
+  applyReshapesThrough(Infinity); // anything dated past the horizon
+  return allocator.getRatios();
+}
+
+// Taxable + tax-free balance (nominal) `year` years from now, pro-rating the
+// contributions and returns of a partial year.
+export const projectAccessibleBalance = (
+  opts: TerminalSplitOptions,
+  year: number,
+): number => {
+  const wholeYears = Math.max(0, Math.floor(year));
+  const reshapes = (opts.reshapes ?? []).filter((r) => r.year <= wholeYears);
+  const accessibleAt = (untilYear: number): number => {
+    const { allocator } = runProjection({ ...opts, reshapes }, untilYear);
+    const split = allocator.getSplit();
+    return split.taxFree + split.taxable;
+  };
+  const start = accessibleAt(wholeYears);
+  const partialYear = Math.max(0, year - wholeYears);
+  return partialYear > 0
+    ? start + (accessibleAt(wholeYears + 1) - start) * partialYear
+    : start;
+};
+
+const runProjection = (opts: TerminalSplitOptions, untilYear: number) => {
   const allocator = new ContributionAllocator(
     opts.cells,
     opts.startingBalances,
     opts.annualReturnRate,
   );
   const growth = opts.contributionGrowthRate ?? 0;
-  const years = Math.max(0, Math.floor(opts.years));
+  const inflation = opts.inflationRate ?? 0;
 
   // Withdrawals stack in time order; each is applied after the contributions of
   // its year, so it drains the balance that has actually accrued by then.
@@ -347,29 +450,32 @@ export function computeTerminalTaxRatios(
   let ri = 0;
   const applyReshapesThrough = (year: number): void => {
     while (ri < reshapes.length && reshapes[ri].year <= year) {
-      allocator.reshape(reshapes[ri].amount);
+      const { amount, year: reshapeYear } = reshapes[ri];
+      allocator.reshape(amount * Math.pow(1 + inflation, reshapeYear));
       ri++;
     }
   };
 
   applyReshapesThrough(0); // moves dated now, before any contributions
-  for (let year = 1; year <= years; year++) {
+  for (let year = 1; year <= untilYear; year++) {
     allocator.advanceTo(year);
     const growthMultiplier = Math.pow(1 + growth, year - 1);
-    for (const stream of streamsForYear(opts, year, growthMultiplier)) {
+    const household = householdContributionForYear(opts, year);
+    const saving = streamsForYear(opts, year, growthMultiplier);
+    const extraSaving = Math.max(0, household - saving.shortfall);
+    const spending = Math.max(0, saving.shortfall - Math.max(0, household));
+    const { streams, uncovered } = trimStreams(
+      saving.streams,
+      spending + Math.max(0, -household),
+    );
+    const taxedWithdrawal = Math.min(uncovered, spending);
+    for (const stream of streams) {
       allocator.allocate(year, stream);
     }
-    for (const adjustment of opts.householdAdjustments ?? []) {
-      const active =
-        adjustment.startYear < year &&
-        (adjustment.endYear === undefined || year <= adjustment.endYear);
-      if (active) {
-        allocator.allocateHousehold(year, adjustment.annualContribution);
-      }
-    }
+    allocator.allocateHousehold(year, extraSaving);
+    allocator.reshape(taxedWithdrawal, opts.withdrawalTaxRates);
+    allocator.reshape(uncovered - taxedWithdrawal);
     applyReshapesThrough(year);
   }
-  applyReshapesThrough(Infinity); // anything dated past the horizon
-
-  return allocator.getRatios();
-}
+  return { allocator, applyReshapesThrough };
+};

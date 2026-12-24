@@ -610,6 +610,8 @@
                   <p>Accounts: add <code>FF +m <i>amount</i></code> to Account Notes to log a monthly contribution.
                     (<code>BR4</code> commands also still work.)</p>
                   <p>Wrapper: <code>FF tax-free</code> / <code>tax-deferred</code> / <code>taxable</code>. Room (tax-free/deferred): <code>FF limit</code> (accumulated), <code>FF growth</code> ($/yr), <code>FF income</code> (RRSP 18%); per person = first word of account name. Over-room → taxable.</p>
+                  <p>Retirement: add <code>FF takehome <i>amount</i></code> to one Account Note per person: monthly pay after tax and RRSP contributions (don't subtract TFSA or taxable).
+                    Once a partner retires, it pays all household expenses; any surplus is saved, any gap comes from RRSP contributions, then savings.</p>
                 </div>
               </div>
             </div>
@@ -748,6 +750,22 @@
                           [ngModelOptions]="{ standalone: true }"
                           placeholder="Negative = you can save less each month"
                         />
+                        <div class="form-check mt-1">
+                          <input
+                            type="checkbox"
+                            class="form-check-input"
+                            id="fixedPayment{{ i }}"
+                            [(ngModel)]="adj.fixedPayment"
+                            (ngModelChange)="onAdjustmentChange()"
+                            [ngModelOptions]="{ standalone: true }"
+                          />
+                          <label class="form-check-label small" for="fixedPayment{{ i }}">
+                            Fixed payment
+                            <span class="text-muted"
+                              >(e.g. mortgage: never rises with inflation)</span
+                            >
+                          </label>
+                        </div>
                       </div>
                     </div>
                     <div class="row mb-2">
@@ -801,7 +819,7 @@
                           [(ngModel)]="adj.expenseAdjustment"
                           (blur)="onAdjustmentChange()"
                           [ngModelOptions]="{ standalone: true }"
-                          placeholder="Standing change to yearly expenses; moves your FI number"
+                          placeholder="Yearly expense change from start date; moves your FI number"
                         />
                       </div>
                     </div>

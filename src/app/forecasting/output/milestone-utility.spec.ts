@@ -1,6 +1,6 @@
 import { CalculateInput } from '../models/calculate-input.model';
 import { Forecast } from '../models/forecast.model';
-import { cloneInput } from '../models/scenario-event';
+import { adjustmentToEvent, applyEvents, cloneInput } from '../models/scenario-event';
 import {
   extractMilestones,
   requiredMonthlyContribution,
@@ -49,6 +49,21 @@ describe('Forecast growth', () => {
   });
 });
 
+describe('Monthly adjustments', () => {
+  it('hold their value in today\'s dollars unless they are a fixed payment', () => {
+    const contributionInYear11 = (fixedPayment: boolean) => {
+      const input = baseInput({ inflationRate: 0.025 });
+      input.contributionAdjustments = [
+        { name: 'Row', startDate: yearsFromNow(1), monthlyAdjustment: 2500, fixedPayment },
+      ];
+      return new Forecast(input).monthlyForecasts[121].contribution;
+    };
+
+    expect(contributionInYear11(false)).toBe(2500);
+    expect(contributionInYear11(true)).toBeCloseTo(2500 / Math.pow(1.025, 10), 1);
+  });
+});
+
 describe('Retirements', () => {
   it('saves payroll plus take-home minus costs, then withdraws costs grossed up for tax', () => {
     const input = baseInput({ monthlyContribution: 4000, annualExpenses: 60000 });
@@ -69,6 +84,29 @@ describe('Retirements', () => {
       -5000 * input.avgTaxMultiplier,
       0
     );
+  });
+});
+
+describe('Dated expense adjustments', () => {
+  it('changes retirement cash flow only from the start date', () => {
+    const input = baseInput({ monthlyContribution: 4000, annualExpenses: 60000 });
+    input.householdMembers = [
+      { ownerCode: 'A', monthlyContribution: 2000, payrollContribution: 0, takeHome: 6000 },
+      { ownerCode: 'B', monthlyContribution: 2000, payrollContribution: 500, takeHome: 7000 },
+    ];
+    const scenario = applyEvents(
+      input,
+      [
+        { name: 'A retires', startDate: yearsFromNow(2), monthlyAdjustment: 0, retiringOwner: 'A' },
+        { name: 'Spend less', startDate: yearsFromNow(5), monthlyAdjustment: 0, expenseAdjustment: -12000 },
+      ].map(adjustmentToEvent)
+    );
+
+    const months = new Forecast(scenario).monthlyForecasts;
+
+    expect(scenario.annualExpenses).toBe(48000);
+    expect(months[12 * 4].contribution).toBe(2500);
+    expect(months[12 * 6].contribution).toBe(3500);
   });
 });
 

@@ -1,3 +1,33 @@
+<div *ngIf="extraSpending.length">
+  <p class="small text-muted">
+    How much longer to FI if you permanently spend more. It raises your FI
+    number; your saving is unchanged.
+  </p>
+  <div class="table-responsive">
+    <table class="table table-striped">
+      <thead>
+        <tr>
+          <th>Extra Spending</th>
+          <th>FI Date</th>
+          <th>Extra Time to FI</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let row of extraSpending">
+          <td>
+            <span *ngIf="row.percent">{{ row.percent | percent }}: </span>
+            {{
+              row.monthlyAmount
+                | currency: calculateInput.currencyIsoCode : "symbol" : "1.0-0"
+            }}/mo
+          </td>
+          <td>{{ (row.fiDate | date: "MMM y") || "—" }}</td>
+          <td>{{ delayText(row) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
 <p class="small text-muted">
   How much each spending category adds to your FI Date.
 </p>

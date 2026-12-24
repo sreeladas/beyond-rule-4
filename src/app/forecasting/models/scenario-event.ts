@@ -1,7 +1,8 @@
-import { CalculateInput, NetWorthDelta } from './calculate-input.model';
+import { CalculateInput, ExpenseDelta, NetWorthDelta } from './calculate-input.model';
 import { ContributionAdjustment } from './contribution-adjustment.model';
 import {
   ContributionTaxType,
+  CostAdjustment,
   DatedReshape,
   HouseholdAdjustment,
   Retirement,
@@ -18,8 +19,9 @@ export interface ScenarioEvent {
   netWorthDeltas?(): NetWorthDelta[];
   // Dated monthly contribution changes (may carry an endDate).
   contributionDeltas?(): ContributionAdjustment[];
-  // Annual change to retirement expenses; raises/lowers the FI number.
-  expenseDelta?(): number;
+  // Dated annual changes to expenses. The FI number reflects all of them;
+  // retirement cash flow only those already started.
+  expenseDeltas?(): ExpenseDelta[];
   // Reshapes the terminal tax split by moving dollars between buckets. A
   // positive amount is withdrawn, draining `order` buckets in sequence; a
   // negative amount is deposited into the first bucket in `order`.
@@ -47,7 +49,7 @@ export interface ReshapeContext {
 
 // Adapt a generic contribution adjustment to the ScenarioEvent seam: its monthly
 // dial becomes a (bounded) contribution delta, its net-worth dial a dated pool
-// delta at startDate, and its expense dial a scalar FI-number bump. Any field
+// delta at startDate, and its expense dial a dated expense delta. Any field
 // left at 0/undefined emits nothing, so a pure contribution row and a pure
 // down-payment row both round-trip through the same converter.
 export function adjustmentToEvent(adj: ContributionAdjustment): ScenarioEvent {
@@ -59,6 +61,7 @@ export function adjustmentToEvent(adj: ContributionAdjustment): ScenarioEvent {
               name: adj.name,
               startDate: adj.startDate,
               monthlyAdjustment: adj.monthlyAdjustment || 0,
+              fixedPayment: adj.fixedPayment,
               retiringOwner: adj.retiringOwner,
               endDate: adj.endDate,
             },
@@ -68,7 +71,10 @@ export function adjustmentToEvent(adj: ContributionAdjustment): ScenarioEvent {
       adj.netWorthAdjustment
         ? [{ name: adj.name, date: adj.startDate, amount: adj.netWorthAdjustment }]
         : [],
-    expenseDelta: () => adj.expenseAdjustment ?? 0,
+    expenseDeltas: () =>
+      adj.expenseAdjustment
+        ? [{ date: adj.startDate, amount: adj.expenseAdjustment }]
+        : [],
     // Note: net-worth adjustments do NOT reshape the tax split here. The
     // time-stepped contribution allocator (computeTerminalTaxRatios) owns bucket
     // reshaping now, so it can drain the balance as of the withdrawal date and
@@ -97,8 +103,11 @@ export function netWorthTouchesTaxDeferred(
 
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 
+export const exactYearsFromNow = (date: Date, now: number): number =>
+  Math.max(0, (new Date(date).getTime() - now) / YEAR_MS);
+
 const yearsFromNow = (date: Date, now: number): number =>
-  Math.max(0, Math.floor((new Date(date).getTime() - now) / YEAR_MS));
+  Math.floor(exactYearsFromNow(date, now));
 
 export function toDatedReshapes(
   adjustments: ContributionAdjustment[],
@@ -117,13 +126,25 @@ export function toHouseholdAdjustments(
   now = Date.now()
 ): HouseholdAdjustment[] {
   return adjustments
-    .filter((a) => a.monthlyAdjustment > 0)
+    .filter((a) => a.monthlyAdjustment)
     .map((a) => ({
       startYear: yearsFromNow(a.startDate, now),
       endYear: a.endDate ? yearsFromNow(a.endDate, now) : undefined,
       annualContribution: a.monthlyAdjustment * 12,
+      fixedPayment: a.fixedPayment,
     }));
 }
+
+export const toCostAdjustments = (
+  adjustments: ContributionAdjustment[],
+  now = Date.now()
+): CostAdjustment[] =>
+  adjustments
+    .filter((a) => a.expenseAdjustment)
+    .map((a) => ({
+      startYear: yearsFromNow(a.startDate, now),
+      annualAmount: a.expenseAdjustment,
+    }));
 
 export function toRetirements(
   adjustments: ContributionAdjustment[],
@@ -146,6 +167,7 @@ export function cloneInput(base: CalculateInput): CalculateInput {
     (a) => ({ ...a })
   );
   clone.netWorthDeltas = (base.netWorthDeltas || []).map((d) => ({ ...d }));
+  clone.expenseDeltas = base.expenseDeltas.map((d) => ({ ...d }));
   return clone;
 }
 
@@ -163,7 +185,9 @@ export function applyEvents(
   for (const event of events) {
     result.netWorthDeltas.push(...(event.netWorthDeltas?.() ?? []));
     result.contributionAdjustments.push(...(event.contributionDeltas?.() ?? []));
-    expenseBump += event.expenseDelta?.() ?? 0;
+    const expenseDeltas = event.expenseDeltas?.() ?? [];
+    result.expenseDeltas.push(...expenseDeltas);
+    expenseBump += expenseDeltas.reduce((sum, d) => sum + d.amount, 0);
     reshapes.push(...(event.bucketReshapes?.() ?? []));
   }
 

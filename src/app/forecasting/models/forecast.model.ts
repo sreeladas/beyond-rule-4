@@ -100,16 +100,19 @@ export class Forecast {
       const forecastDate = new Date(this.month0Date);
       forecastDate.setMonth(this.month0Date.getMonth() + month);
 
-      const adjustment = ContributionAdjustmentUtility.getAdjustmentForMonth(
-        calculateInput.contributionAdjustments,
-        forecastDate
-      );
       const retiredOwners = ContributionAdjustmentUtility.getRetiredOwners(
         calculateInput.contributionAdjustments,
         forecastDate
       );
       const yearIndex = Math.floor((month - 1) / 12);
       const deflator = calculateInput.inflationDeflator(yearIndex);
+      const realAdjustment = round(
+        ContributionAdjustmentUtility.getAdjustmentForMonth(
+          calculateInput.contributionAdjustments,
+          forecastDate,
+          deflator
+        )
+      );
       const realBase = round(
         retiredOwners.size === 0
           ? calculateInput.monthlyContribution *
@@ -119,10 +122,10 @@ export class Forecast {
               calculateInput,
               retiredOwners,
               yearIndex,
-              deflator
+              deflator,
+              calculateInput.annualExpensesAt(forecastDate)
             )
       );
-      const realAdjustment = round(adjustment * deflator);
       const contribution = realBase + realAdjustment;
 
       // Dated one-time principal moving in/out of the pool this month (down
@@ -207,6 +210,7 @@ export class Forecast {
   private getLastEventMonthIndex(calculateInput: CalculateInput): number {
     const dates = [
       ...(calculateInput.netWorthDeltas || []).map((d) => d.date),
+      ...calculateInput.expenseDeltas.map((d) => d.date),
       ...(calculateInput.contributionAdjustments || []).map((a) => a.startDate),
       ...(calculateInput.contributionAdjustments || []).map((a) => a.endDate),
     ].filter((d) => !!d);
@@ -226,7 +230,8 @@ export class Forecast {
     calculateInput: CalculateInput,
     retiredOwners: Set<string>,
     yearIndex: number,
-    deflator: number
+    deflator: number,
+    annualExpenses: number
   ): number {
     const working = calculateInput.householdMembers.filter(
       (member) => !retiredOwners.has(member.ownerCode)
@@ -248,7 +253,7 @@ export class Forecast {
 
     const payroll = sumPay(earners, (m) => m.payrollContribution);
     const surplus =
-      sumPay(earners, (m) => m.takeHome) - calculateInput.annualExpenses / 12;
+      sumPay(earners, (m) => m.takeHome) - annualExpenses / 12;
     if (surplus >= 0) {
       return keepSaving + payroll + surplus;
     }

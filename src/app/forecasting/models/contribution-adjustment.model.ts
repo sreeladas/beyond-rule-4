@@ -20,8 +20,11 @@ export interface ContributionAdjustment {
   // Recurring change to the monthly contribution, in today's dollars, applied
   // from startDate to endDate (negative = you can save less).
   monthlyAdjustment: number;
+  // The amount is a constant nominal bill (e.g. a mortgage payment), so its
+  // real value erodes with inflation.
+  fixedPayment?: boolean;
   retiringOwner?: string;
-  // Standing annual change to retirement expenses; raises/lowers the FI number.
+  // Standing annual change to expenses from startDate; moves the FI number.
   expenseAdjustment?: number;
   // One-time principal moving in/out of the investment pool at startDate, in
   // today's dollars (positive = windfall in, negative = down payment out).
@@ -32,7 +35,8 @@ export interface ContributionAdjustment {
 export class ContributionAdjustmentUtility {
   public static getAdjustmentForMonth(
     adjustments: ContributionAdjustment[],
-    forecastDate: Date
+    forecastDate: Date,
+    inflationDeflator: number
   ): number {
     if (!adjustments || adjustments.length === 0) {
       return 0;
@@ -43,7 +47,9 @@ export class ContributionAdjustmentUtility {
       const started = forecastDate >= adjustment.startDate;
       const ended = adjustment.endDate && forecastDate >= adjustment.endDate;
       if (started && !ended) {
-        totalAdjustment += adjustment.monthlyAdjustment;
+        totalAdjustment +=
+          adjustment.monthlyAdjustment *
+          (adjustment.fixedPayment ? inflationDeflator : 1);
       }
     });
 
@@ -90,6 +96,7 @@ export function parseStoredAdjustments(stored: string | null): ContributionAdjus
       startDate: parseStoredDate(adj.startDate),
       endDate: adj.endDate ? parseStoredDate(adj.endDate) : undefined,
       monthlyAdjustment: adj.monthlyAdjustment || 0,
+      fixedPayment: !!adj.fixedPayment,
       retiringOwner: adj.retiringOwner || undefined,
       expenseAdjustment: adj.expenseAdjustment || 0,
       netWorthAdjustment: adj.netWorthAdjustment || 0,
@@ -108,6 +115,7 @@ export function serializeAdjustments(adjustments: ContributionAdjustment[]): str
       startDate: toStoredDate(adj.startDate),
       endDate: adj.endDate ? toStoredDate(adj.endDate) : undefined,
       monthlyAdjustment: adj.monthlyAdjustment || 0,
+      fixedPayment: !!adj.fixedPayment,
       retiringOwner: adj.retiringOwner || undefined,
       expenseAdjustment: adj.expenseAdjustment || 0,
       netWorthAdjustment: adj.netWorthAdjustment || 0,

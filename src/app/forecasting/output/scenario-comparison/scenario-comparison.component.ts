@@ -8,12 +8,14 @@ import {
   toDatedReshapes,
   toRetirements,
   toHouseholdAdjustments,
+  toCostAdjustments,
 } from '../../models/scenario-event';
 import { computeTerminalTaxRatios } from '../../models/contribution-allocator';
 import { monthsBetween } from '../../utilities/date-utility';
 import {
   extractMilestones,
   formatMonthYear,
+  isSustained,
   Milestone,
   ScenarioMilestones,
 } from '../milestone-utility';
@@ -107,9 +109,10 @@ export class ScenarioComparisonComponent implements OnChanges {
           ...(projection.householdAdjustments ?? []),
           ...toHouseholdAdjustments(compare),
         ],
-        annualCosts:
-          (projection.annualCosts ?? 0) +
-          compare.reduce((sum, a) => sum + (a.expenseAdjustment || 0), 0),
+        costAdjustments: [
+          ...(projection.costAdjustments ?? []),
+          ...toCostAdjustments(compare),
+        ],
       });
       if (ratios) {
         scenarioInput.taxFreeRatio = ratios.taxFreeRatio;
@@ -121,7 +124,7 @@ export class ScenarioComparisonComponent implements OnChanges {
 
     const scenarioForecast = new Forecast(scenarioInput);
     this.scenarioMilestones = extractMilestones(scenarioForecast);
-    this.scenarioFiSustained = this.isSustained(
+    this.scenarioFiSustained = isSustained(
       this.scenarioMilestones.fi,
       scenarioForecast
     );
@@ -130,20 +133,6 @@ export class ScenarioComparisonComponent implements OnChanges {
     this.deltaMonths = this.scenarioFiSustained
       ? this.diffMonths(this.scenarioMilestones.fi, this.baselineMilestones.fi)
       : null;
-  }
-
-  // A durable FI date is only real if net worth stays at/above the FI number for
-  // a genuine run. The forecast keeps stepping until 2x FI, so a real crossing
-  // always lands strictly BEFORE the final simulated month. When the "sustained"
-  // date is null, or equals that last (cutoff / 720-month) month, FI was only
-  // touched at the horizon edge — never actually sustained.
-  private isSustained(fi: Milestone, forecast: Forecast): boolean {
-    if (!fi.date) {
-      return false;
-    }
-    const months = forecast.monthlyForecasts;
-    const last = months?.[months.length - 1];
-    return !last?.date || fi.date.getTime() < last.date.getTime();
   }
 
   private diffMonths(scenario: Milestone, baseline: Milestone): number | null {

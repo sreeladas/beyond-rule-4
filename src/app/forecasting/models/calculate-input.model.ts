@@ -1,7 +1,7 @@
 import { Birthdate, birthdateToDate } from '../input/ynab/birthdate-utility';
 import { round } from '../utilities/number-utility';
 import { ContributionAdjustment } from './contribution-adjustment.model';
-import { TerminalSplitOptions } from './contribution-allocator';
+import { TerminalSplit, TerminalSplitOptions } from './contribution-allocator';
 
 // A one-time, dated change to the investment pool, in today's dollars. Positive
 // adds principal (windfall, home-sale proceeds); negative withdraws it (down
@@ -10,6 +10,11 @@ import { TerminalSplitOptions } from './contribution-allocator';
 // worth.
 export interface NetWorthDelta {
   name?: string;
+  date: Date;
+  amount: number;
+}
+
+export interface ExpenseDelta {
   date: Date;
   amount: number;
 }
@@ -28,6 +33,8 @@ export class CalculateInput {
   annualSafeWithdrawalRate = 0;
   expectedAnnualGrowthRate = 0;
   monthlyContribution = 0;
+  // Raises the FI number only; never charged against saving.
+  fiOnlyAnnualExpenses = 0;
   inflationRate = 0;
   contributionGrowthRate = 0;
   leanFiPercentage = 0;
@@ -39,6 +46,8 @@ export class CalculateInput {
   retirementAge = 60;
   contributionAdjustments: ContributionAdjustment[] = [];
   netWorthDeltas: NetWorthDelta[] = [];
+  // Already included in annualExpenses, which describes long-run spending.
+  expenseDeltas: ExpenseDelta[] = [];
   compareAdjustments: ContributionAdjustment[] = [];
   householdMembers: HouseholdMember[] = [];
   isUsingSampleData = false;
@@ -109,6 +118,12 @@ export class CalculateInput {
     this.investmentIncomeRateMax = round(this.investmentIncomeRateMax, 4);
   }
 
+  public annualExpensesAt(date: Date): number {
+    return this.expenseDeltas
+      .filter((delta) => new Date(delta.date) > date)
+      .reduce((expenses, delta) => expenses - delta.amount, this.annualExpenses);
+  }
+
   // Cumulative NOMINAL growth applied to the base contribution at year `yearIndex`:
   // an ongoing annual raise compounded each year. Does not apply to dated
   // contribution adjustments.
@@ -120,7 +135,7 @@ export class CalculateInput {
   }
 
   // Converts a nominal amount at year `yearIndex` into today's dollars.
-  // Applies to BOTH the base contribution and dated contribution adjustments.
+  // Applies to the base contribution and fixed-payment adjustments.
   public inflationDeflator(yearIndex: number): number {
     if (yearIndex <= 0) {
       return 1;
@@ -160,13 +175,27 @@ export class CalculateInput {
     return 1 - (this.taxDeferredRateMin + this.taxDeferredRateMax) / 2;
   }
 
+  get withdrawalTaxRates(): TerminalSplit {
+    return {
+      taxFree: 0,
+      taxDeferred:
+        (this.taxDeferredWithdrawalRateMin + this.taxDeferredWithdrawalRateMax) /
+        2,
+      taxable:
+        ((this.investmentIncomeRateMin + this.investmentIncomeRateMax) / 2) *
+        this.taxableGainFraction,
+    };
+  }
+
   get avgTaxMultiplier(): number {
     return (this.taxMinMultiplier + this.taxMaxMultiplier) / 2;
   }
 
   get fiNumber() {
     return (
-      this.safeWithdrawalTimes * this.annualExpenses * this.avgTaxMultiplier
+      this.safeWithdrawalTimes *
+      (this.annualExpenses + this.fiOnlyAnnualExpenses) *
+      this.avgTaxMultiplier
     );
   }
 

@@ -197,6 +197,72 @@ describe('computeTerminalTaxRatios with a retirement shortfall', () => {
     expect(ratios.taxFreeRatio).toBeCloseTo(0);
     expect(ratios.taxDeferredRatio).toBeCloseTo(1);
   });
+
+  it('withdraws what payroll cannot cover, grossed up for tax', () => {
+    const ratios = computeTerminalTaxRatios({
+      cells: [],
+      streams: [{ ownerCode: 'B', type: 'tax-deferred', annualContribution: 1000 }],
+      startingBalances: { taxable: 20000, taxFree: 10000 },
+      years: 1,
+      retirements: [{ ownerCode: 'A', year: 0 }],
+      annualTakeHomeByOwner: { B: 50000 },
+      annualCosts: 59600,
+      taxDeferredCashRate: 0.6,
+      withdrawalTaxRates: { taxable: 0.1 },
+    });
+
+    expect(ratios.taxDeferredRatio).toBe(0);
+    expect(ratios.investmentIncomeRatio).toBeCloseTo(0.5, 4);
+  });
+
+  it('withdraws all costs, inflated, once everyone has retired', () => {
+    const ratios = computeTerminalTaxRatios({
+      cells: [],
+      streams: [{ ownerCode: 'A', type: 'tax-free', annualContribution: 5000 }],
+      startingBalances: { taxable: 31000, taxDeferred: 10000 },
+      years: 2,
+      inflationRate: 0.1,
+      retirements: [{ ownerCode: 'A', year: 0 }],
+      annualCosts: 10000,
+    });
+
+    expect(ratios.taxFreeRatio).toBe(0);
+    expect(ratios.investmentIncomeRatio).toBeCloseTo(0.5, 4);
+  });
+
+  it('keeps the last funded mix once the money runs out', () => {
+    const ratiosAfter = (years: number, startingBalances = {}) =>
+      computeTerminalTaxRatios({
+        cells: [],
+        streams: [],
+        startingBalances,
+        years,
+        owners: ['A'],
+        retirements: [{ ownerCode: 'A', year: 0 }],
+        annualCosts: 10000,
+      });
+    const balances = { taxable: 10000, taxDeferred: 5000 };
+
+    expect(ratiosAfter(2, balances).taxDeferredRatio).toBe(1);
+    expect(ratiosAfter(10, balances).taxDeferredRatio).toBe(1);
+    expect(ratiosAfter(10)).toBeNull();
+  });
+
+  it('offsets the shortfall with extra household saving before withdrawing', () => {
+    const ratios = computeTerminalTaxRatios({
+      cells: [],
+      streams: [],
+      startingBalances: { taxable: 10000, taxDeferred: 10000 },
+      years: 1,
+      owners: ['A'],
+      retirements: [{ ownerCode: 'A', year: 0 }],
+      annualCosts: 8000,
+      householdAdjustments: [{ startYear: 0, annualContribution: 8000 }],
+    });
+
+    expect(ratios.investmentIncomeRatio).toBeCloseTo(0.5, 4);
+    expect(ratios.taxFreeRatio).toBe(0);
+  });
 });
 
 describe('computeTerminalTaxRatios with growth', () => {
@@ -225,5 +291,63 @@ describe('computeTerminalTaxRatios with a household adjustment', () => {
 
     expect(ratios.taxFreeRatio).toBeCloseTo(10000 / 30000);
     expect(ratios.investmentIncomeRatio).toBeCloseTo(20000 / 30000);
+  });
+
+  it('inflates the amount yearly unless it is a fixed payment', () => {
+    const taxFreeRatio = (fixedPayment: boolean) =>
+      computeTerminalTaxRatios({
+        cells: [],
+        streams: [{ ownerCode: 'A', type: 'taxable', annualContribution: 1000 }],
+        years: 2,
+        inflationRate: 0.1,
+        householdAdjustments: [
+          { startYear: 1, annualContribution: 1000, fixedPayment },
+        ],
+        startingBalances: { taxFree: 1000 },
+      }).taxFreeRatio;
+
+    expect(taxFreeRatio(true)).toBeCloseTo(2000 / 4000, 4);
+    expect(taxFreeRatio(false)).toBeCloseTo(2100 / 4100, 4);
+  });
+
+  const ratiosWith = (...annualContributions: number[]) =>
+    computeTerminalTaxRatios({
+      cells: [],
+      streams: [
+        { ownerCode: 'A', type: 'taxable', annualContribution: 1000 },
+        { ownerCode: 'A', type: 'tax-free', annualContribution: 1000 },
+        { ownerCode: 'A', type: 'tax-deferred', annualContribution: 2000 },
+      ],
+      startingBalances: { taxDeferred: 1000 },
+      years: 1,
+      householdAdjustments: annualContributions.map((annualContribution) => ({
+        startYear: 0,
+        annualContribution,
+      })),
+    });
+
+  it('cuts taxable, then tax-free, then tax-deferred contributions when negative', () => {
+    const ratios = ratiosWith(-1500);
+
+    expect(ratios.investmentIncomeRatio).toBe(0);
+    expect(ratios.taxFreeRatio).toBeCloseTo(500 / 3500, 4);
+    expect(ratios.taxDeferredRatio).toBeCloseTo(3000 / 3500, 4);
+  });
+
+  it('cancels equal and opposite adjustments', () => {
+    expect(ratiosWith(2500, -2500)).toEqual(ratiosWith());
+  });
+
+  it('withdraws from balances what contributions cannot cover', () => {
+    const ratios = computeTerminalTaxRatios({
+      cells: [],
+      streams: [{ ownerCode: 'A', type: 'tax-deferred', annualContribution: 1000 }],
+      startingBalances: { taxable: 3000, taxFree: 1000 },
+      years: 1,
+      householdAdjustments: [{ startYear: 0, annualContribution: -3000 }],
+    });
+
+    expect(ratios.investmentIncomeRatio).toBeCloseTo(0.5, 4);
+    expect(ratios.taxFreeRatio).toBeCloseTo(0.5, 4);
   });
 });

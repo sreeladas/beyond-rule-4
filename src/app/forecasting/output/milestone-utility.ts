@@ -1,6 +1,7 @@
 import { CalculateInput } from '../models/calculate-input.model';
 import { Forecast, MonthlyForecast } from '../models/forecast.model';
 import { cloneInput } from '../models/scenario-event';
+import { monthsBetween } from '../utilities/date-utility';
 
 export interface Milestone {
   date: Date | null;
@@ -77,6 +78,58 @@ export function extractMilestones(forecast: Forecast): ScenarioMilestones {
     ),
   };
 }
+
+// The forecast keeps stepping until 2x FI, so a real crossing lands strictly
+// before the final simulated month; one on that month only touched the horizon.
+export const isSustained = (fi: Milestone, forecast: Forecast): boolean => {
+  if (!fi.date) {
+    return false;
+  }
+  const months = forecast.monthlyForecasts;
+  const last = months?.[months.length - 1];
+  return !last?.date || fi.date.getTime() < last.date.getTime();
+};
+
+export interface ExtraSpendingImpact {
+  monthlyAmount: number;
+  percent?: number;
+  fiDate: Date | null;
+  delayMonths: number | null;
+}
+
+const EXTRA_MONTHLY_AMOUNTS = [250, 500, 1000];
+const EXTRA_EXPENSE_PERCENTS = [0.05, 0.1, 0.2];
+
+// Extra spending raises the FI number; saving is unchanged.
+export const extraSpendingImpacts = (
+  input: CalculateInput,
+  baseline: Forecast
+): ExtraSpendingImpact[] => {
+  const baselineFi = extractMilestones(baseline).fi;
+  if (!isSustained(baselineFi, baseline)) {
+    return [];
+  }
+  const impactOf = (monthlyAmount: number, percent?: number) => {
+    const scenario = cloneInput(input);
+    scenario.fiOnlyAnnualExpenses = monthlyAmount * 12;
+    scenario.roundAll();
+    const forecast = new Forecast(scenario);
+    const fi = extractMilestones(forecast).fi;
+    const sustained = isSustained(fi, forecast);
+    return {
+      monthlyAmount,
+      percent,
+      fiDate: sustained ? fi.date : null,
+      delayMonths: sustained ? monthsBetween(baselineFi.date, fi.date) : null,
+    };
+  };
+  return [
+    ...EXTRA_MONTHLY_AMOUNTS.map((amount) => impactOf(amount)),
+    ...EXTRA_EXPENSE_PERCENTS.map((percent) =>
+      impactOf((input.annualExpenses * percent) / 12, percent)
+    ),
+  ];
+};
 
 // Bisection over the real forecast, so contribution growth, inflation erosion,
 // dated adjustments and net-worth events are all honored. null = unreachable.
