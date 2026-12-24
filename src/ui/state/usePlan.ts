@@ -1,4 +1,5 @@
 import { createContext, use, type Dispatch } from 'react';
+import type { Month } from '../../engine/month';
 import type {
   HouseholdPerson,
   PlanChange,
@@ -12,11 +13,17 @@ export type PlanAction =
   | { type: 'replace-plan-changes'; planChanges: PlanChange[] }
   | { type: 'replace-snapshot'; snapshot: Snapshot };
 
+export interface FiDates {
+  full: Month | null;
+  lean: Month | null;
+}
+
 interface PlanContextValue {
   settings: Settings;
   people: HouseholdPerson[];
   planChanges: PlanChange[];
   snapshot: Snapshot | undefined;
+  fiDates: FiDates | undefined;
   dispatch: Dispatch<PlanAction>;
 }
 

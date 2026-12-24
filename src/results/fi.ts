@@ -24,7 +24,7 @@ export const afterTaxFiTarget = (
 
 export const afterTaxLeanFiTarget = (
   input: EngineInput,
-  goals: Goals,
+  goals: Pick<Goals, 'leanAnnualSpending'>,
 ): number =>
   goals.leanAnnualSpending
     ? afterTaxFiTarget(input, goals.leanAnnualSpending)

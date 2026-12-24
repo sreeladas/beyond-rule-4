@@ -19,6 +19,7 @@ const settingsSchema = z.object({
     'current',
   ]),
   includeHiddenCategories: z.boolean(),
+  theme: z.enum(['dark', 'light']).optional(),
 });
 
 const personSchema = z.object({
