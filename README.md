@@ -20,30 +20,26 @@ Forked from [Beyond Rule 4](https://beyondrule4.jmmorrissey.com/) which received
 
 ### Development server
 
-Run `ng serve` and navigate to `http://localhost:4200/`.
-
-### Build
-
-Run `ng build` to build the project. Build artifacts are stored in `dist/`.
-
-### Running in Docker
-
-Build and run:
-
 ```shell
-docker build -t fastfi .
-docker run --name fastfi -d -p 4200:80 fastfi
+docker compose run --rm dev npm ci
+docker compose up -d dev
 ```
 
 Navigate to http://localhost:4200.
 
-### Using custom YNAB OAuth tokens
+### Hosting
 
-Register your own [YNAB API OAuth Application](https://api.youneedabudget.com/), then:
+Register a [YNAB OAuth application](https://app.ynab.com/settings/developer) that returns to `https://<your address>/connect`, and put both values in `.env`:
 
 ```shell
-docker build -t fastfi .
-docker run --name fastfi -d -p 8080:80 --env APP_URL="http://localhost:8080" --env CLIENT_ID="<CLIENT_ID_FROM_YNAB>" fastfi
+CLIENT_ID=<client ID from YNAB>
+APP_URL=https://<your address>
+```
+
+Build and run the app on port 8080. Run this again after each `git pull`:
+
+```shell
+docker compose up -d --build fastfi
 ```
 
 ## YNAB Note Commands
