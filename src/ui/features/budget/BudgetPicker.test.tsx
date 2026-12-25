@@ -30,18 +30,41 @@ const home = {
   ],
 };
 
+const month = (date: string, dollars: number) => ({
+  month: date,
+  categories: [{ id: 'food', activity: -dollars * 1000 }],
+});
+
+const withSpending = {
+  ...home,
+  category_groups: [
+    { id: 'bills', name: 'Bills', hidden: false, deleted: false },
+  ],
+  categories: [
+    {
+      id: 'food',
+      category_group_id: 'bills',
+      name: 'Food',
+      hidden: false,
+      deleted: false,
+    },
+  ],
+  months: [month('2026-12-01', 100), month('2026-11-01', 300)],
+};
+
 const signedInWithSavedBudget = (budgetId: string) => {
   const plan = loadPlan();
   savePlan({ ...plan, settings: { ...plan.settings, budgetId } });
   sessionStorage.setItem('ynab_access_token', 'token');
 };
 
-const ynabHasOnlyHome = () =>
+const ynabHasOnly = (plan: { id: string; name: string }) =>
   vi.stubGlobal('fetch', async (url: string) =>
     Response.json({
-      data: url.endsWith('/plans/home') ? { plan: home } : { plans: [home] },
+      data: url.endsWith('/plans/home') ? { plan } : { plans: [plan] },
     }),
   );
+const ynabHasOnlyHome = () => ynabHasOnly(home);
 
 const openApp = () =>
   render(
@@ -68,6 +91,19 @@ it('loads the saved budget without showing sample dates first', async () => {
 
   expect(screen.queryByText(SAMPLE_FI)).toBeNull();
   expect(await screen.findAllByText(HOME_FI)).not.toHaveLength(0);
+});
+
+it('shows the last budget at once after a reload, then the latest one', async () => {
+  signedInWithSavedBudget('home');
+  ynabHasOnlyHome();
+  openApp();
+  await screen.findAllByText(HOME_FI);
+  cleanup();
+
+  ynabHasOnly(withSpending);
+  openApp();
+  expect(screen.getAllByText(HOME_FI)).not.toHaveLength(0);
+  await screen.findByText(/^Yearly spending: \$2,400\./);
 });
 
 it('asks for a budget when the saved one is gone, then remembers the choice', async () => {
@@ -109,7 +145,7 @@ it('goes back to sample data after logging out', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
   screen.getByText(SAMPLE_FI);
   screen.getByRole('button', { name: 'Authorize with YNAB' });
-  expect(savedToken()).toBeUndefined();
+  expect(sessionStorage).toHaveLength(0);
 });
 
 it('can try again after a failed load', async () => {
@@ -147,34 +183,8 @@ it('does not download the budget again when only the list failed', async () => {
 });
 
 it('averages spending over the months chosen', async () => {
-  const month = (date: string, dollars: number) => ({
-    month: date,
-    categories: [{ id: 'food', activity: -dollars * 1000 }],
-  });
-  const withSpending = {
-    ...home,
-    category_groups: [
-      { id: 'bills', name: 'Bills', hidden: false, deleted: false },
-    ],
-    categories: [
-      {
-        id: 'food',
-        category_group_id: 'bills',
-        name: 'Food',
-        hidden: false,
-        deleted: false,
-      },
-    ],
-    months: [month('2026-12-01', 100), month('2026-11-01', 300)],
-  };
   signedInWithSavedBudget('home');
-  vi.stubGlobal('fetch', async (url: string) =>
-    Response.json({
-      data: url.endsWith('/plans/home')
-        ? { plan: withSpending }
-        : { plans: [home] },
-    }),
-  );
+  ynabHasOnly(withSpending);
   openApp();
   await screen.findByText(/^Yearly spending: \$2,400\./);
 

@@ -77,9 +77,13 @@ const toSnapshot = (budget: YnabBudget): Snapshot => ({
         category.category_group_id === group.id && !category.deleted,
     ),
   })),
-  monthsNewestFirst: (budget.months ?? []).toSorted((a, b) =>
-    b.month.localeCompare(a.month),
-  ),
+  // YNAB sends far more per category, too much to remember for a long history.
+  monthsNewestFirst: (budget.months ?? [])
+    .map(({ month, categories }) => ({
+      month,
+      categories: categories.map(({ id, activity }) => ({ id, activity })),
+    }))
+    .toSorted((a, b) => b.month.localeCompare(a.month)),
 });
 
 export async function listBudgets(token: string) {

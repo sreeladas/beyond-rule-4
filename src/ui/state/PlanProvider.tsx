@@ -34,6 +34,7 @@ import {
   type SavedPlan,
 } from '../../storage/savedPlan';
 import { loadSampleData, type Snapshot } from '../../ynab/load';
+import { rememberedBudget } from '../../ynab/rememberedBudget';
 import { savedToken, signOut } from '../../ynab/signIn';
 import { todaysDate } from '../format/dates';
 import { matchesMedia } from '../lib/mediaQuery';
@@ -121,7 +122,9 @@ const startingState = (savedPlan: SavedPlan): PlanState => {
     isTourOpen: sessionStorage.getItem(TOUR_OPEN_KEY) !== null,
     isPlanChangesOpen: !matchesMedia(PHONE_WIDTH),
     triedAmounts: NOTHING_TRIED,
-    snapshot: token ? undefined : loadSampleData(),
+    snapshot: token
+      ? rememberedBudget(savedPlan.settings.budgetId)
+      : loadSampleData(),
   };
 };
 

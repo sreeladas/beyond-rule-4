@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { Settings } from '../../../storage/savedPlan';
 import { isExpiredSignIn, listBudgets, loadBudget } from '../../../ynab/load';
+import { rememberBudget } from '../../../ynab/rememberedBudget';
 import { Select } from '../../components/Select';
 import { Button } from '../../components/ui/button';
 import { usePlan } from '../../state/usePlan';
@@ -85,8 +86,11 @@ const BudgetMenu = ({ token }: { token: string }) => {
     if (!budgetId) return;
     let isLatest = true;
     loadBudget(token, budgetId).then(
-      (loaded) =>
-        isLatest && dispatch({ type: 'replace-snapshot', snapshot: loaded }),
+      (loaded) => {
+        if (!isLatest) return;
+        rememberBudget(loaded);
+        dispatch({ type: 'replace-snapshot', snapshot: loaded });
+      },
       (error: unknown) =>
         isLatest &&
         handleError(error, () => dispatch({ type: 'fail-budget-load' })),

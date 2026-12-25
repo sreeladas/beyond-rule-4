@@ -1,3 +1,5 @@
+import { forgetBudget } from './rememberedBudget';
+
 const TOKEN_KEY = 'ynab_access_token';
 const STATE_KEY = 'ynab_sign_in_state';
 
@@ -32,4 +34,7 @@ export function finishSignIn() {
 export const savedToken = () =>
   window.sessionStorage.getItem(TOKEN_KEY) ?? undefined;
 
-export const signOut = () => window.sessionStorage.removeItem(TOKEN_KEY);
+export const signOut = () => {
+  window.sessionStorage.removeItem(TOKEN_KEY);
+  forgetBudget();
+};
