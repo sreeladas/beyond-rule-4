@@ -1,10 +1,12 @@
-import { useId } from 'react';
+import { ChevronDownIcon } from 'lucide-react';
+import { useId, useState } from 'react';
 import type { GoalId } from '../../../results/goals';
 import { triedGoalDate, type TriedAmounts } from '../../../results/tryAmounts';
 import { ForecastSlot } from '../../components/ForecastSlot';
 import { Button } from '../../components/ui/button';
 import { formatDuration, formatReachedMonth } from '../../format/dates';
 import { formatWholeMoney } from '../../format/money';
+import { matchesMedia, PHONE_WIDTH } from '../../lib/mediaQuery';
 import { usePlan, useTriedAmounts } from '../../state/usePlan';
 
 const LEVERS = [
@@ -87,46 +89,71 @@ const Result = ({ id, label }: { id: GoalId; label: string }) => {
   );
 };
 
-const WhatIf = () => {
+interface WhatIfProps {
+  isOpen: boolean;
+  onToggle: () => void;
+}
+
+const WhatIf = ({ isOpen, onToggle }: WhatIfProps) => {
   const { dispatch } = usePlan();
   const triedAmounts = useTriedAmounts();
   const headingId = useId();
+  const contentId = useId();
   const isTrying = Object.keys(triedAmounts).length > 0;
   return (
     <section
       aria-labelledby={headingId}
       className="mt-4 grid content-start gap-4 rounded-xl border bg-card p-4 text-sm lg:mt-8"
     >
-      <div className="flex h-7 items-center justify-between gap-2">
+      <div className="relative">
         <h2 id={headingId} className="font-semibold">
-          What if?
+          <button
+            type="button"
+            className="flex h-7 w-full items-center justify-between"
+            aria-expanded={isOpen}
+            aria-controls={contentId}
+            onClick={onToggle}
+          >
+            What if?
+            <ChevronDownIcon
+              className={`size-5 ${isOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
         </h2>
         {isTrying && (
           <Button
             variant="outline"
             size="sm"
+            className="absolute top-0 right-8"
             onClick={() => dispatch({ type: 'stop-trying-amounts' })}
           >
             Reset
           </Button>
         )}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-        {LEVERS.map((lever) => (
-          <Lever key={lever.key} lever={lever} />
-        ))}
+      <div id={contentId} hidden={!isOpen} className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+          {LEVERS.map((lever) => (
+            <Lever key={lever.key} lever={lever} />
+          ))}
+        </div>
+        <dl className="grid grid-cols-2 gap-4">
+          {RESULTS.map((result) => (
+            <Result key={result.id} {...result} />
+          ))}
+        </dl>
       </div>
-      <dl className="grid grid-cols-2 gap-4">
-        {RESULTS.map((result) => (
-          <Result key={result.id} {...result} />
-        ))}
-      </dl>
     </section>
   );
 };
 
-export const Levers = () => (
-  <ForecastSlot placeholderClassName="mt-4 h-80 lg:mt-8 lg:h-66">
-    <WhatIf />
-  </ForecastSlot>
-);
+export const Levers = () => {
+  const [isOpen, setIsOpen] = useState(() => !matchesMedia(PHONE_WIDTH));
+  return (
+    <ForecastSlot
+      placeholderClassName={`mt-4 lg:mt-8 ${isOpen ? 'h-80 lg:h-66' : 'h-15.5'}`}
+    >
+      <WhatIf isOpen={isOpen} onToggle={() => setIsOpen(!isOpen)} />
+    </ForecastSlot>
+  );
+};

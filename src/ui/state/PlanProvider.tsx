@@ -37,7 +37,7 @@ import { loadSampleData, type Snapshot } from '../../ynab/load';
 import { rememberedBudget } from '../../ynab/rememberedBudget';
 import { savedToken, signOut } from '../../ynab/signIn';
 import { todaysDate } from '../format/dates';
-import { matchesMedia } from '../lib/mediaQuery';
+import { matchesMedia, PHONE_WIDTH } from '../lib/mediaQuery';
 import {
   PlanContext,
   TriedAmountsContext,
@@ -48,7 +48,6 @@ import {
 const EXTRA_MONTHLY_SPENDING = 250;
 // Kept for the tab, so the tour is still open on return from YNAB's sign-in.
 const TOUR_OPEN_KEY = 'ff-tour-open';
-const PHONE_WIDTH = '(width < 40rem)';
 const NOTHING_TRIED: TriedAmounts = {};
 
 interface PlanState {

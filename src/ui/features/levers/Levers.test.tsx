@@ -45,3 +45,13 @@ it('moves the FI date with each slider, and back again on reset', () => {
     '$17,000',
   );
 });
+
+it('keeps the tried amounts when closed, with Reset still there', () => {
+  slide('Monthly contribution', '800');
+  fireEvent.click(screen.getByRole('button', { name: 'What if?' }));
+  expect(screen.queryByRole('slider')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  fireEvent.click(screen.getByRole('button', { name: 'What if?' }));
+  expect(results()).toEqual(['March 2064', 'No change']);
+});
