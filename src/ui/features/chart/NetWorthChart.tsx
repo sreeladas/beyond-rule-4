@@ -1,5 +1,5 @@
-import { LayersIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { DiffIcon, LayersIcon } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
 import {
   Area,
   CartesianGrid,
@@ -87,6 +87,7 @@ const TAX_TYPES = [
 ] as const;
 
 const AREA_OPACITY = 0.35;
+const MARGINS_OPACITY = 0.2;
 
 const AreaKey = ({ color }: { color: string }) => (
   <span className="flex items-center">
@@ -146,13 +147,23 @@ const yearTicks = (points: NetWorthPoint[]) => {
 export const NetWorthChart = () => {
   const { forecast, currency } = usePlan();
   const [shownKeys, setShownKeys] = useState(SHOWN_AT_FIRST);
-  const [isSplit, setIsSplit] = useState(false);
+  const [shading, setShading] = useState<'tax-types' | 'margins'>();
   const [pinnedIndex, setPinnedIndex] = useState<number>();
   const headingId = useId();
 
   const netWorth = shownKeys.includes('yearsAtCoast')
     ? forecast!.netWorth.untilYearsAtCoastEnd
     : forecast!.netWorth.untilAfterFi;
+  const isSplit = shading === 'tax-types';
+  const hasMargins = shading === 'margins';
+  const points = useMemo(() => {
+    if (!hasMargins) return netWorth;
+    const range = forecast!.netWorthRangeByMonth();
+    return netWorth.map((point, i) => ({
+      ...point,
+      margins: [range[i]!.low, range[i]!.high],
+    }));
+  }, [hasMargins, netWorth, forecast]);
   const available = LINES.filter(
     ({ key }) => netWorth[0]?.[key] !== undefined,
   );
@@ -182,7 +193,7 @@ export const NetWorthChart = () => {
         className="mt-4 aspect-auto h-80 w-full"
       >
         <ComposedChart
-          data={netWorth}
+          data={points}
           margin={{ top: 8, right: 16, left: 8 }}
           // A tap clicks before a throttled mousemove has set the month.
           throttledEvents={['touchmove']}
@@ -251,6 +262,17 @@ export const NetWorthChart = () => {
               />
             }
           />
+          {hasMargins && (
+            <Area
+              dataKey="margins"
+              fill="var(--chart-3)"
+              fillOpacity={MARGINS_OPACITY}
+              stroke="none"
+              activeDot={false}
+              tooltipType="none"
+              isAnimationActive={false}
+            />
+          )}
           {isSplit &&
             heldTypes.map(({ type, color }) => (
               <Area
@@ -302,10 +324,20 @@ export const NetWorthChart = () => {
           size="xs"
           aria-pressed={isSplit}
           className={isSplit ? '' : 'text-muted-foreground'}
-          onClick={() => setIsSplit(!isSplit)}
+          onClick={() => setShading(isSplit ? undefined : 'tax-types')}
         >
           <LayersIcon aria-hidden />
           Net worth by tax type
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-pressed={hasMargins}
+          className={hasMargins ? '' : 'text-muted-foreground'}
+          onClick={() => setShading(hasMargins ? undefined : 'margins')}
+        >
+          <DiffIcon aria-hidden />
+          Net worth margins
         </Button>
       </div>
       {isSplit && (

@@ -91,6 +91,25 @@ it('splits net worth by the tax types held', async () => {
   );
 });
 
+it('makes room for the margins, which replace the tax types', async () => {
+  showChart();
+  const split = screen.getByRole('button', { name: 'Net worth by tax type' });
+  const margins = screen.getByRole('button', { name: 'Net worth margins' });
+  await screen.findByText('$1.2M');
+  fireEvent.click(split);
+  fireEvent.click(margins);
+  await screen.findByText('$2.4M');
+  expect(split.getAttribute('aria-pressed')).toBe('false');
+  hoverOverLastMonth();
+  const tooltip = (await screen.findByText('March 2069')).parentElement!;
+  expect(tooltip.textContent).toBe(
+    'March 2069Net worth$1,197,810FI$844,546',
+  );
+
+  fireEvent.click(split);
+  expect(margins.getAttribute('aria-pressed')).toBe('false');
+});
+
 it('follows Years at Coast to FI, ignoring retirements', async () => {
   savePlan({
     ...loadPlan(),

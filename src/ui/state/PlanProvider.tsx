@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { EXPECTED, steadyReturn } from '../../engine/returns';
+import { EXPECTED, lowHighReturns, steadyReturn } from '../../engine/returns';
 import { simulate } from '../../engine/simulate';
 import { assemblePlan, type AssembledPlan } from '../../plan/assemblePlan';
 import { totalOf } from '../../results/accountTotals';
@@ -26,6 +26,7 @@ import {
 import { fiMonth } from '../../results/milestones';
 import { contributionToRetire } from '../../results/minimumContribution';
 import { netWorthOverTime } from '../../results/netWorth';
+import { netWorthRangeByMonth } from '../../results/ranges';
 import {
   loadPlan,
   savePlan,
@@ -183,6 +184,8 @@ const expectedForecast = (
       reachesFi,
       retirementMonth,
     ),
+    netWorthRangeByMonth: () =>
+      netWorthRangeByMonth(input, lowHighReturns(plan.annualReturn)),
   };
 };
 

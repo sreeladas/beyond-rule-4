@@ -11,6 +11,11 @@ export interface MonthRange {
   latest: Month | null;
 }
 
+export interface AmountRange {
+  low: number;
+  high: number;
+}
+
 export interface DelayRange {
   least: number | null;
   expected: number | null;
@@ -47,6 +52,20 @@ export const fiRange = (input: EngineInput, model: ReturnModel): MonthRange => {
     fiMonths(input, model).map(({ label, month }) => ({ label, value: month })),
   );
   return { earliest: lowest, expected, latest: highest };
+};
+
+export const netWorthRangeByMonth = (
+  input: EngineInput,
+  model: ReturnModel,
+): AmountRange[] => {
+  const plan = { ...input, months: HORIZON_MONTHS };
+  const [first, ...others] = model
+    .paths(HORIZON_MONTHS)
+    .map((path) => simulate(plan, path).rows);
+  return first!.map(({ total }, i) => {
+    const totals = [total, ...others.map((rows) => rows[i]!.total)];
+    return { low: Math.min(...totals), high: Math.max(...totals) };
+  });
 };
 
 export const monthsFiIsDelayedBy = (

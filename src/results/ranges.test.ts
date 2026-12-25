@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lowHighReturns } from '../engine/returns';
 import { START, testInput } from '../engine/testInput';
 import type { EngineEvent } from '../engine/types';
-import { monthsFiIsDelayedBy, fiRange } from './ranges';
+import { monthsFiIsDelayedBy, fiRange, netWorthRangeByMonth } from './ranges';
 
 const saver = testInput({
   accounts: [
@@ -44,6 +44,25 @@ describe('fiRange', () => {
     const range = fiRange(coasting, lowHighReturns(0.05));
     expect(range.expected).not.toBeNull();
     expect(range.latest).toBeNull();
+  });
+});
+
+describe('netWorthRangeByMonth', () => {
+  it('spreads from today by 2 points of return either way', () => {
+    const untouched = testInput({
+      accounts: [
+        {
+          owner: 'S',
+          type: 'tax-free',
+          balance: 100000,
+          monthlyContribution: 0,
+        },
+      ],
+    });
+    const range = netWorthRangeByMonth(untouched, model);
+    expect(range[0]).toEqual({ low: 100000, high: 100000 });
+    expect(range[12]!.low).toBeCloseTo(105000);
+    expect(range[12]!.high).toBeCloseTo(109000);
   });
 });
 

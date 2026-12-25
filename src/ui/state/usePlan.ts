@@ -7,6 +7,7 @@ import type { Goal, Progress } from '../../results/goals';
 import type { CategoryImpact } from '../../results/impact';
 import type { ContributionToRetire } from '../../results/minimumContribution';
 import type { NetWorthOverTime } from '../../results/netWorth';
+import type { AmountRange } from '../../results/ranges';
 import type {
   HouseholdPerson,
   PlanChange,
@@ -40,6 +41,7 @@ export interface Forecast {
   categoryOverrides: CategoryOverrides;
   monthlyContribution: number;
   netWorth: NetWorthOverTime;
+  netWorthRangeByMonth: () => AmountRange[];
   agesIn: (month: Month) => PersonAge[];
 }
 
