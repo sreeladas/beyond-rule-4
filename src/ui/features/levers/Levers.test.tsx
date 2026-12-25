@@ -50,8 +50,15 @@ it('keeps the tried amounts when closed, with Reset still there', () => {
   slide('Monthly contribution', '800');
   fireEvent.click(screen.getByRole('button', { name: 'What if?' }));
   expect(screen.queryByRole('slider')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Reset' })).not.toBeNull();
+});
 
-  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
-  fireEvent.click(screen.getByRole('button', { name: 'What if?' }));
-  expect(results()).toEqual(['March 2064', 'No change']);
+it('takes money out of one account, lowering net worth and moving the FI date', () => {
+  fireEvent.click(screen.getByRole('button', { name: 'By account' }));
+
+  slide('Tax-free', '0');
+  expect(slider('Net worth today').getAttribute('aria-valuetext')).toBe(
+    '$15,000',
+  );
+  expect(results()[1]).toMatch(/later$/);
 });

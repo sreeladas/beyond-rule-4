@@ -7,11 +7,11 @@ export const totalOf = (
   amount: AccountAmount,
 ): number => accounts.reduce((sum, a) => sum + a[amount], 0);
 
-export const withTotal = (
-  input: EngineInput,
+export const withTotal = <T extends Pick<EngineInput, 'accounts'>>(
+  input: T,
   amount: AccountAmount,
   total: number,
-): EngineInput => {
+): T => {
   const current = totalOf(input, amount);
   return {
     ...input,

@@ -1,26 +1,25 @@
 import { ChevronDownIcon } from 'lucide-react';
 import { useId, useState } from 'react';
+import { HOUSEHOLD } from '../../../engine/types';
+import { totalOf } from '../../../results/accountTotals';
 import type { GoalId } from '../../../results/goals';
-import { triedGoalDate, type TriedAmounts } from '../../../results/tryAmounts';
+import {
+  triedGoalDate,
+  tryBalance,
+  withTriedBalances,
+  type AccountGroup,
+} from '../../../results/tryAmounts';
+import type { HouseholdPerson } from '../../../storage/savedPlan';
 import { ForecastSlot } from '../../components/ForecastSlot';
 import { Button } from '../../components/ui/button';
 import { formatDuration, formatReachedMonth } from '../../format/dates';
 import { formatWholeMoney } from '../../format/money';
+import { TAX_TYPE_LABELS } from '../../format/taxTypes';
 import { matchesMedia, PHONE_WIDTH } from '../../lib/mediaQuery';
 import { usePlan, useTriedAmounts } from '../../state/usePlan';
 
-const LEVERS = [
-  { key: 'netWorth', label: 'Net worth today', lowestMax: 100_000 },
-  {
-    key: 'monthlyContribution',
-    label: 'Monthly contribution',
-    lowestMax: 2_000,
-  },
-] as const satisfies {
-  key: keyof TriedAmounts;
-  label: string;
-  lowestMax: number;
-}[];
+const LOWEST_NET_WORTH_MAX = 100_000;
+const LOWEST_CONTRIBUTION_MAX = 2_000;
 
 const RESULTS: { id: GoalId; label: string }[] = [
   { id: 'fi', label: 'FI' },
@@ -33,17 +32,27 @@ const sliderRange = (actual: number, lowestMax: number) => {
   return { min: 0, max: Math.ceil(atLeast / step) * step, step };
 };
 
-const Lever = ({ lever }: { lever: (typeof LEVERS)[number] }) => {
-  const { actualAmounts, currency, dispatch } = usePlan();
-  const triedAmounts = useTriedAmounts();
+interface AmountSliderProps {
+  label: string;
+  actual: number;
+  amount: number;
+  lowestMax: number;
+  onSlide: (amount: number) => void;
+}
+
+const AmountSlider = ({
+  label,
+  actual,
+  amount,
+  lowestMax,
+  onSlide,
+}: AmountSliderProps) => {
+  const { currency } = usePlan();
   const id = useId();
-  const { key, label, lowestMax } = lever;
-  const actual = actualAmounts![key];
-  const amount = triedAmounts[key] ?? actual;
   const amountText = formatWholeMoney(amount, currency);
 
   return (
-    <div className="grid gap-1">
+    <div className="grid content-start gap-1">
       <div className="flex flex-wrap justify-between gap-x-2">
         <label htmlFor={id}>{label}</label>
         <span className="font-medium tabular-nums">{amountText}</span>
@@ -55,14 +64,105 @@ const Lever = ({ lever }: { lever: (typeof LEVERS)[number] }) => {
         {...sliderRange(actual, lowestMax)}
         value={amount}
         aria-valuetext={amountText}
-        onChange={({ target }) =>
-          dispatch({
-            type: 'try-amounts',
-            amounts: { [key]: target.valueAsNumber },
-          })
-        }
+        onChange={({ target }) => onSlide(target.valueAsNumber)}
       />
     </div>
+  );
+};
+
+const accountLabel = (
+  { owner, type }: AccountGroup,
+  people: HouseholdPerson[],
+) => {
+  const typeLabel = TAX_TYPE_LABELS[type];
+  if (people.length === 0) return typeLabel;
+  return owner === HOUSEHOLD
+    ? `Shared ${typeLabel.toLowerCase()}`
+    : `${owner}’s ${typeLabel.toLowerCase()}`;
+};
+
+const NetWorthSliders = () => {
+  const { actualAmounts, people, dispatch } = usePlan();
+  const triedAmounts = useTriedAmounts();
+  const [isSplit, setIsSplit] = useState(false);
+  const accountsId = useId();
+  const { netWorth, accounts } = actualAmounts!;
+  const tried = withTriedBalances(accounts, triedAmounts);
+  const rows = accounts.flatMap((account, i) =>
+    account.balance > 0 ? [{ account, amount: tried[i]!.balance }] : [],
+  );
+
+  return (
+    <div className="grid content-start gap-2">
+      <AmountSlider
+        label="Net worth today"
+        actual={netWorth}
+        amount={totalOf({ accounts: tried }, 'balance')}
+        lowestMax={LOWEST_NET_WORTH_MAX}
+        onSlide={(amount) =>
+          dispatch({ type: 'try-amounts', amounts: { netWorth: amount } })
+        }
+      />
+      {rows.length > 1 && (
+        <>
+          <Button
+            variant="ghost"
+            size="xs"
+            className="-ml-2 justify-self-start text-muted-foreground"
+            aria-expanded={isSplit}
+            aria-controls={accountsId}
+            onClick={() => setIsSplit(!isSplit)}
+          >
+            By account
+            <ChevronDownIcon className={isSplit ? 'rotate-180' : ''} />
+          </Button>
+          <div
+            id={accountsId}
+            hidden={!isSplit}
+            className="grid gap-3 border-l pl-3"
+          >
+            {rows.map(({ account, amount }) => (
+              <AmountSlider
+                key={`${account.owner} ${account.type}`}
+                label={accountLabel(account, people)}
+                actual={account.balance}
+                amount={amount}
+                // Its share of the net worth slider, so both reach the end together.
+                lowestMax={(LOWEST_NET_WORTH_MAX * account.balance) / netWorth}
+                onSlide={(balance) =>
+                  dispatch({
+                    type: 'try-amounts',
+                    amounts: tryBalance(
+                      accounts,
+                      triedAmounts,
+                      account,
+                      balance,
+                    ),
+                  })
+                }
+              />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+const ContributionSlider = () => {
+  const { actualAmounts, dispatch } = usePlan();
+  const triedAmounts = useTriedAmounts();
+  const actual = actualAmounts!.monthlyContribution;
+  return (
+    <AmountSlider
+      label="Monthly contribution"
+      actual={actual}
+      amount={triedAmounts.monthlyContribution ?? actual}
+      lowestMax={LOWEST_CONTRIBUTION_MAX}
+      onSlide={(monthlyContribution) =>
+        dispatch({ type: 'try-amounts', amounts: { monthlyContribution } })
+      }
+    />
   );
 };
 
@@ -133,9 +233,8 @@ const WhatIf = ({ isOpen, onToggle }: WhatIfProps) => {
       </div>
       <div id={contentId} hidden={!isOpen} className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-          {LEVERS.map((lever) => (
-            <Lever key={lever.key} lever={lever} />
-          ))}
+          <NetWorthSliders />
+          <ContributionSlider />
         </div>
         <dl className="grid grid-cols-2 gap-4">
           {RESULTS.map((result) => (
@@ -151,7 +250,7 @@ export const Levers = () => {
   const [isOpen, setIsOpen] = useState(() => !matchesMedia(PHONE_WIDTH));
   return (
     <ForecastSlot
-      placeholderClassName={`mt-4 lg:mt-8 ${isOpen ? 'h-80 lg:h-66' : 'h-15.5'}`}
+      placeholderClassName={`mt-4 lg:mt-8 ${isOpen ? 'h-80 lg:h-74' : 'h-15.5'}`}
     >
       <WhatIf isOpen={isOpen} onToggle={() => setIsOpen(!isOpen)} />
     </ForecastSlot>

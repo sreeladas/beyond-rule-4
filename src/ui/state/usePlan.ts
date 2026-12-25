@@ -1,5 +1,6 @@
 import { createContext, use, type Dispatch } from 'react';
 import type { Month } from '../../engine/month';
+import type { Account } from '../../engine/types';
 import type { CategoryOverrides } from '../../plan/categoryOverrides';
 import type { TriedAmounts } from '../../results/tryAmounts';
 import type { PersonAge } from '../../results/ages';
@@ -60,7 +61,9 @@ interface PlanContextValue {
   budgetCurrency: string;
   forecast: Forecast | undefined;
   actualForecast: Forecast | undefined;
-  actualAmounts: Required<TriedAmounts> | undefined;
+  actualAmounts:
+    | { netWorth: number; accounts: Account[]; monthlyContribution: number }
+    | undefined;
   token: string | undefined;
   signInExpired: boolean;
   dispatch: Dispatch<PlanAction>;

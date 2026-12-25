@@ -11,7 +11,11 @@ import { EXPECTED, lowHighReturns, steadyReturn } from '../../engine/returns';
 import { simulate } from '../../engine/simulate';
 import { assemblePlan, type AssembledPlan } from '../../plan/assemblePlan';
 import { totalOf } from '../../results/accountTotals';
-import { withTriedAmounts, type TriedAmounts } from '../../results/tryAmounts';
+import {
+  onePerOwnerAndType,
+  withTriedAmounts,
+  type TriedAmounts,
+} from '../../results/tryAmounts';
 import { agesIn } from '../../results/ages';
 import { coastDates } from '../../results/coast';
 import {
@@ -273,6 +277,7 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       actualForecast,
       actualAmounts: plan && {
         netWorth: totalOf(plan.input, 'balance'),
+        accounts: onePerOwnerAndType(plan.input.accounts),
         monthlyContribution: actualForecast!.monthlyContribution,
       },
       token,
