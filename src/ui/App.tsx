@@ -27,7 +27,7 @@ export const App = () => (
         </div>
       </div>
       <div className={ROW}>
-        <div className={`${RIGHT} lg:sticky lg:top-0 lg:order-last`}>
+        <div className={`${RIGHT} lg:order-last`}>
           <ForecastPlaceholder className="mt-8 h-112" />
           <NetWorthChart />
           <div className="lg:hidden">

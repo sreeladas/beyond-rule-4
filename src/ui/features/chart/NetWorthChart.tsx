@@ -1,6 +1,5 @@
 import { useId, useState } from 'react';
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
-import type { PersonAge } from '../../../results/ages';
 import type { NetWorthPoint } from '../../../results/netWorth';
 import { Button } from '../../components/ui/button';
 import {
@@ -8,6 +7,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '../../components/ui/chart';
+import { formatAges } from '../../format/ages';
 import { formatMonth, formatYear } from '../../format/dates';
 import { formatShortMoney, formatWholeMoney } from '../../format/money';
 import { usePlan } from '../../state/usePlan';
@@ -90,11 +90,6 @@ const CHART_CONFIG = Object.fromEntries(
 );
 
 const SHOWN_AT_FIRST: ChartLine['key'][] = ['netWorth', 'fi', 'coast'];
-
-const agesText = (ages: PersonAge[]) =>
-  ages
-    .map(({ name, age }) => (name ? `${name} is ${age}` : `Age ${age}`))
-    .join(', ');
 
 // About a fingertip on a phone.
 const SAME_SPOT_SHARE = 0.05;
@@ -190,7 +185,7 @@ export const NetWorthChart = () => {
                       {formatMonth(month)}
                       {ages.length > 0 && (
                         <div className="font-normal text-muted-foreground">
-                          {agesText(ages)}
+                          {formatAges(ages)}
                         </div>
                       )}
                     </>

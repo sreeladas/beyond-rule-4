@@ -66,10 +66,15 @@ const tap = (element: Element) => {
 };
 
 it('keeps the details of a tapped goal open until it is tapped again', () => {
-  show();
+  show({
+    people: [
+      { name: 'S', birthdate: '1990-04-15' },
+      { name: 'J', birthdate: '1992-03-15' },
+    ],
+  });
 
   tap(goal(/^FI/));
-  expect(tooltip()).toMatch(/\$836,120.*March 2064/);
+  expect(tooltip()).toMatch(/\$836,120.*March 2064S is 73, J is 72/);
 
   fireEvent.scroll(document);
   expect(tooltip()).toMatch(/\$836,120/);

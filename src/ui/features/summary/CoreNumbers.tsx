@@ -9,6 +9,7 @@ import {
   HoverOrTapTooltip,
   TooltipProvider,
 } from '../../components/ui/tooltip';
+import { formatAges } from '../../format/ages';
 import { formatMonth, formatReachedMonth } from '../../format/dates';
 import { formatWholeMoney } from '../../format/money';
 import { usePlan } from '../../state/usePlan';
@@ -49,6 +50,7 @@ const GoalDetails = ({ goal }: { goal: Goal }) => {
     () => forecast!.contributionNeeded(goal),
     [forecast, goal],
   );
+  const ages = goal.month === null ? [] : forecast!.agesIn(goal.month);
   return (
     <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1">
       <dt>Needed today</dt>
@@ -56,7 +58,12 @@ const GoalDetails = ({ goal }: { goal: Goal }) => {
         {formatWholeMoney(goal.neededToday, currency)}
       </dd>
       <dt>Reached</dt>
-      <dd className="font-medium">{reachedText(goal)}</dd>
+      <dd className="font-medium">
+        {reachedText(goal)}
+        {ages.length > 0 && (
+          <div className="font-normal opacity-75">{formatAges(ages)}</div>
+        )}
+      </dd>
       {contribution && (
         <>
           <dt>Target retirement</dt>
