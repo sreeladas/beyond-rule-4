@@ -118,3 +118,16 @@ it('is not offered when everything is already set up', () => {
 
   expect(screen.queryByText('Set up your forecast')).toBeNull();
 });
+
+it('waits for the budget only when every other step is done', () => {
+  const { settings } = loadPlan();
+  const loading = { settings: { ...settings, budgetId: 'home' } };
+  sessionStorage.setItem('ynab_access_token', 'token');
+
+  show({ ...setUp, ...loading });
+  expect(screen.queryByText('Set up your forecast')).toBeNull();
+  cleanup();
+
+  show({ ...loading, people: [] });
+  screen.getByText('Set up your forecast');
+});

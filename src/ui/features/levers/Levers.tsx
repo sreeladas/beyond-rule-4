@@ -1,10 +1,11 @@
 import { useId } from 'react';
-import type { TriedAmounts } from '../../../results/tryAmounts';
 import type { GoalId } from '../../../results/goals';
+import { triedGoalDate, type TriedAmounts } from '../../../results/tryAmounts';
+import { ForecastSlot } from '../../components/ForecastSlot';
 import { Button } from '../../components/ui/button';
 import { formatDuration, formatReachedMonth } from '../../format/dates';
 import { formatWholeMoney } from '../../format/money';
-import { usePlan, type Forecast } from '../../state/usePlan';
+import { usePlan, useTriedAmounts } from '../../state/usePlan';
 
 const LEVERS = [
   { key: 'netWorth', label: 'Net worth today', lowestMax: 100_000 },
@@ -31,7 +32,8 @@ const sliderRange = (actual: number, lowestMax: number) => {
 };
 
 const Lever = ({ lever }: { lever: (typeof LEVERS)[number] }) => {
-  const { actualAmounts, triedAmounts, currency, dispatch } = usePlan();
+  const { actualAmounts, currency, dispatch } = usePlan();
+  const triedAmounts = useTriedAmounts();
   const id = useId();
   const { key, label, lowestMax } = lever;
   const actual = actualAmounts![key];
@@ -62,9 +64,6 @@ const Lever = ({ lever }: { lever: (typeof LEVERS)[number] }) => {
   );
 };
 
-const monthReached = ({ progress }: Forecast, id: GoalId) =>
-  progress.goals.find((goal) => goal.id === id)?.month;
-
 const differenceText = (months: number) =>
   months === 0
     ? 'No change'
@@ -72,28 +71,26 @@ const differenceText = (months: number) =>
 
 const Result = ({ id, label }: { id: GoalId; label: string }) => {
   const { forecast, actualForecast } = usePlan();
-  const month = monthReached(forecast!, id);
-  const actualMonth = monthReached(actualForecast!, id);
-  if (month === undefined) return null;
+  const date = triedGoalDate(forecast!.progress, actualForecast!.progress, id);
+  if (!date) return null;
 
   return (
     <div>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="font-medium">{formatReachedMonth(month)}</dd>
-      {month !== null && typeof actualMonth === 'number' && (
+      <dd className="font-medium">{formatReachedMonth(date.month)}</dd>
+      {date.monthsLater !== undefined && (
         <dd className="text-muted-foreground">
-          {differenceText(month - actualMonth)}
+          {differenceText(date.monthsLater)}
         </dd>
       )}
     </div>
   );
 };
 
-export const Levers = () => {
-  const { forecast, triedAmounts, dispatch } = usePlan();
+const WhatIf = () => {
+  const { dispatch } = usePlan();
+  const triedAmounts = useTriedAmounts();
   const headingId = useId();
-  if (!forecast) return null;
-
   const isTrying = Object.keys(triedAmounts).length > 0;
   return (
     <section
@@ -127,3 +124,9 @@ export const Levers = () => {
     </section>
   );
 };
+
+export const Levers = () => (
+  <ForecastSlot placeholderClassName="mt-4 h-80 lg:mt-8 lg:h-66">
+    <WhatIf />
+  </ForecastSlot>
+);

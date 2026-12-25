@@ -20,13 +20,22 @@ it('keeps each account’s share when the totals change', () => {
   ).toEqual([account('tax-free', 6000, 50), account('taxable', 2000, 150)]);
 });
 
-it('counts savings as taxable when there are none to share them between', () => {
-  expect(withTriedAmounts(testInput(), { netWorth: 5000 }).accounts).toEqual([
+it('counts amounts as taxable when no account has any to scale', () => {
+  expect(
+    withTriedAmounts(testInput(), { netWorth: 5000, monthlyContribution: 200 })
+      .accounts,
+  ).toEqual([
     {
       owner: 'household',
       type: 'taxable',
       balance: 5000,
       monthlyContribution: 0,
+    },
+    {
+      owner: 'household',
+      type: 'taxable',
+      balance: 0,
+      monthlyContribution: 200,
     },
   ]);
 });

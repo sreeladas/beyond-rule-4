@@ -45,34 +45,44 @@ const MonthsMenu = () => {
 };
 
 const BudgetMenu = ({ token }: { token: string }) => {
-  const { settings, snapshot, dispatch } = usePlan();
+  const { settings, isBudgetLoading, budgetLoadFailed, dispatch } = usePlan();
+  const { budgetId } = settings;
   const [budgets, setBudgets] = useState<{ id: string; name: string }[]>();
   const [listFailed, setListFailed] = useState(false);
-  const [failedBudgetId, setFailedBudgetId] = useState<string>();
-  const [attempt, setAttempt] = useState(0);
-  // Trusted until the list arrives, so the saved budget loads alongside it.
-  const budgetId = budgets
-    ? budgets.find(({ id }) => id === settings.budgetId)?.id
-    : settings.budgetId;
-  const failed = listFailed || (!!budgetId && failedBudgetId === budgetId);
+  const [listAttempt, setListAttempt] = useState(0);
+  const [budgetAttempt, setBudgetAttempt] = useState(0);
 
-  const handleError = useEffectEvent((error: unknown, showFailure: () => void) =>
-    isExpiredSignIn(error)
-      ? dispatch({ type: 'sign-out', expired: true })
-      : showFailure(),
+  const chooseBudget = (id: string | undefined) => {
+    dispatch({ type: 'replace-snapshot', snapshot: undefined });
+    dispatch({ type: 'change-settings', changes: { budgetId: id } });
+  };
+
+  const showBudgets = useEffectEvent(
+    (list: { id: string; name: string }[]) => {
+      setBudgets(list);
+      const isGone = budgetId && !list.some(({ id }) => id === budgetId);
+      if (isGone) chooseBudget(undefined);
+    },
+  );
+
+  const handleError = useEffectEvent(
+    (error: unknown, showFailure: () => void) =>
+      isExpiredSignIn(error)
+        ? dispatch({ type: 'sign-out', expired: true })
+        : showFailure(),
   );
 
   useEffect(() => {
     let isLatest = true;
     listBudgets(token).then(
-      (list) => isLatest && setBudgets(list),
+      (list) => isLatest && showBudgets(list),
       (error: unknown) =>
         isLatest && handleError(error, () => setListFailed(true)),
     );
     return () => {
       isLatest = false;
     };
-  }, [token, attempt]);
+  }, [token, listAttempt]);
 
   useEffect(() => {
     if (!budgetId) return;
@@ -81,30 +91,27 @@ const BudgetMenu = ({ token }: { token: string }) => {
       (loaded) =>
         isLatest && dispatch({ type: 'replace-snapshot', snapshot: loaded }),
       (error: unknown) =>
-        isLatest && handleError(error, () => setFailedBudgetId(budgetId)),
+        isLatest &&
+        handleError(error, () => dispatch({ type: 'fail-budget-load' })),
     );
     return () => {
       isLatest = false;
     };
-  }, [token, budgetId, attempt, dispatch]);
-
-  const clearFailures = () => {
-    setListFailed(false);
-    setFailedBudgetId(undefined);
-  };
-
-  const chooseBudget = (id: string) => {
-    clearFailures();
-    dispatch({ type: 'replace-snapshot', snapshot: undefined });
-    dispatch({ type: 'change-settings', changes: { budgetId: id } });
-  };
+  }, [token, budgetId, budgetAttempt, dispatch]);
 
   const retry = () => {
-    clearFailures();
-    setAttempt(attempt + 1);
+    if (listFailed) {
+      setListFailed(false);
+      setListAttempt(listAttempt + 1);
+    }
+    if (budgetLoadFailed) {
+      dispatch({ type: 'replace-snapshot', snapshot: undefined });
+      setBudgetAttempt(budgetAttempt + 1);
+    }
   };
 
-  const isLoading = !failed && (!budgets || (budgetId && !snapshot));
+  const isListLoading = !budgets && !listFailed;
+  const failed = listFailed || budgetLoadFailed;
 
   return (
     <>
@@ -129,7 +136,7 @@ const BudgetMenu = ({ token }: { token: string }) => {
           <MonthsMenu />
         </div>
       )}
-      {isLoading && <p role="status">Loading from YNAB…</p>}
+      {(isListLoading || isBudgetLoading) && <p role="status">Loading from YNAB…</p>}
       {failed && (
         <>
           <p role="alert">Couldn’t load from YNAB.</p>

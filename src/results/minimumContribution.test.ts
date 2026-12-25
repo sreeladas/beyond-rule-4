@@ -4,12 +4,12 @@ import { steadyReturn } from '../engine/returns';
 import { simulate } from '../engine/simulate';
 import { START, testInput } from '../engine/testInput';
 import type { EngineInput } from '../engine/types';
+import { withTotal } from './accountTotals';
 import { HORIZON_MONTHS } from './fi';
 import { fiMonth } from './milestones';
 import {
   contributionToRetire,
   minimumContribution,
-  withTotalMonthlyContribution,
 } from './minimumContribution';
 
 const returns = steadyReturn('expected', 0.07, HORIZON_MONTHS);
@@ -50,7 +50,7 @@ const withRoomAndEvents: EngineInput = {
 
 const reachesInTime = (input: EngineInput, contribution: number) => {
   const tried = {
-    ...withTotalMonthlyContribution(input, contribution),
+    ...withTotal(input, 'monthlyContribution', contribution),
     months: HORIZON_MONTHS,
   };
   const month = fiMonth(simulate(tried, returns), tried);

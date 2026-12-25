@@ -1,7 +1,8 @@
 import type { Month } from '../engine/month';
 import type { ReturnPath } from '../engine/returns';
 import { simulate } from '../engine/simulate';
-import { HOUSEHOLD, type EngineInput } from '../engine/types';
+import type { EngineInput } from '../engine/types';
+import { withTotal } from './accountTotals';
 import { withRetirementsMovedBy } from './coast';
 import { afterTaxFiTarget, type Goals } from './fi';
 import { lastEventIndex } from './milestones';
@@ -12,34 +13,6 @@ export interface ContributionToRetire {
   retirementMonth: Month;
   needed: MinimumContribution;
 }
-
-export const totalMonthlyContribution = (input: EngineInput): number =>
-  input.accounts.reduce((sum, a) => sum + a.monthlyContribution, 0);
-
-export const withTotalMonthlyContribution = (
-  input: EngineInput,
-  total: number,
-): EngineInput => {
-  const current = totalMonthlyContribution(input);
-  return {
-    ...input,
-    accounts:
-      current > 0
-        ? input.accounts.map((a) => ({
-            ...a,
-            monthlyContribution: (a.monthlyContribution * total) / current,
-          }))
-        : [
-            ...input.accounts,
-            {
-              owner: HOUSEHOLD,
-              type: 'tax-free',
-              balance: 0,
-              monthlyContribution: total,
-            },
-          ],
-  };
-};
 
 export const minimumContribution = (
   input: EngineInput,
@@ -55,7 +28,7 @@ export const minimumContribution = (
   const months = Math.min(Math.max(deadline, lastEventIndex(input)), horizon);
   const lowestMarginAfterDeadline = (contribution: number): number => {
     const { rows } = simulate(
-      { ...withTotalMonthlyContribution(input, contribution), months },
+      { ...withTotal(input, 'monthlyContribution', contribution), months },
       returns,
     );
     return Math.min(...rows.slice(deadline).map((r) => r.afterTax - target));

@@ -19,6 +19,7 @@ export type PlanAction =
   | { type: 'replace-people'; people: HouseholdPerson[] }
   | { type: 'replace-plan-changes'; planChanges: PlanChange[] }
   | { type: 'replace-snapshot'; snapshot: Snapshot | undefined }
+  | { type: 'fail-budget-load' }
   | { type: 'try-amounts'; amounts: TriedAmounts }
   | { type: 'stop-trying-amounts' }
   | { type: 'open-tour' }
@@ -49,11 +50,12 @@ interface PlanContextValue {
   tourSeen: boolean;
   isTourOpen: boolean;
   snapshot: Snapshot | undefined;
+  isBudgetLoading: boolean;
+  budgetLoadFailed: boolean;
   currency: string;
   forecast: Forecast | undefined;
   actualForecast: Forecast | undefined;
   actualAmounts: Required<TriedAmounts> | undefined;
-  triedAmounts: TriedAmounts;
   token: string | undefined;
   signInExpired: boolean;
   dispatch: Dispatch<PlanAction>;
@@ -68,3 +70,9 @@ export const usePlan = () => {
   if (!plan) throw new Error('usePlan needs a PlanProvider above it');
   return plan;
 };
+
+// Apart from the plan, so moving a slider re-renders only the sliders until the
+// forecast catches up.
+export const TriedAmountsContext = createContext<TriedAmounts>({});
+
+export const useTriedAmounts = () => use(TriedAmountsContext);

@@ -110,11 +110,10 @@ export const NetWorthChart = () => {
   const [shownKeys, setShownKeys] = useState(SHOWN_AT_FIRST);
   const [pinnedIndex, setPinnedIndex] = useState<number>();
   const headingId = useId();
-  if (!forecast) return null;
 
   const netWorth = shownKeys.includes('yearsAtCoast')
-    ? forecast.netWorth.untilYearsAtCoastEnd
-    : forecast.netWorth.untilAfterFi;
+    ? forecast!.netWorth.untilYearsAtCoastEnd
+    : forecast!.netWorth.untilAfterFi;
   const available = LINES.filter(
     ({ key }) => netWorth[0]?.[key] !== undefined,
   );
@@ -179,7 +178,7 @@ export const NetWorthChart = () => {
               <ChartTooltipContent
                 labelFormatter={(_, [point]) => {
                   const month = point?.payload.month;
-                  const ages = forecast.agesIn(month);
+                  const ages = forecast!.agesIn(month);
                   return (
                     <>
                       {formatMonth(month)}

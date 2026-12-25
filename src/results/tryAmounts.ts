@@ -1,43 +1,40 @@
-import { HOUSEHOLD, type EngineInput } from '../engine/types';
-import { withTotalMonthlyContribution } from './minimumContribution';
+import type { Month } from '../engine/month';
+import type { EngineInput } from '../engine/types';
+import { withTotal } from './accountTotals';
+import type { GoalId, Progress } from './goals';
 
 export interface TriedAmounts {
   netWorth?: number;
   monthlyContribution?: number;
 }
 
-export const totalBalance = ({ accounts }: Pick<EngineInput, 'accounts'>) =>
-  accounts.reduce((sum, a) => sum + a.balance, 0);
-
-const withTotalBalance = (input: EngineInput, total: number): EngineInput => {
-  const current = totalBalance(input);
-  return {
-    ...input,
-    accounts:
-      current > 0
-        ? input.accounts.map((a) => ({
-            ...a,
-            balance: (a.balance * total) / current,
-          }))
-        : [
-            ...input.accounts,
-            {
-              owner: HOUSEHOLD,
-              type: 'taxable',
-              balance: total - current,
-              monthlyContribution: 0,
-            },
-          ],
-  };
-};
-
 export const withTriedAmounts = (
   input: EngineInput,
   { netWorth, monthlyContribution }: TriedAmounts,
 ): EngineInput => {
   const withBalance =
-    netWorth === undefined ? input : withTotalBalance(input, netWorth);
+    netWorth === undefined ? input : withTotal(input, 'balance', netWorth);
   return monthlyContribution === undefined
     ? withBalance
-    : withTotalMonthlyContribution(withBalance, monthlyContribution);
+    : withTotal(withBalance, 'monthlyContribution', monthlyContribution);
+};
+
+export interface TriedGoalDate {
+  month: Month | null;
+  monthsLater?: number;
+}
+
+export const triedGoalDate = (
+  tried: Progress,
+  actual: Progress,
+  id: GoalId,
+): TriedGoalDate | undefined => {
+  const monthIn = ({ goals }: Progress) =>
+    goals.find((goal) => goal.id === id)?.month;
+  const month = monthIn(tried);
+  const actualMonth = monthIn(actual);
+  if (month === undefined) return undefined;
+  return month === null || actualMonth == null
+    ? { month }
+    : { month, monthsLater: month - actualMonth };
 };

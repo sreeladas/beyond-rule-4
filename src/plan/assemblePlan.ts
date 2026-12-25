@@ -1,28 +1,23 @@
 import { parseMonth, type Month } from '../engine/month';
 import { DEFAULT_TAX_RATES } from '../engine/tax';
-import {
-  HOUSEHOLD,
-  type Account,
-  type EngineEvent,
-  type EngineInput,
-  type Person,
-  type RegisteredType,
-  type Room,
-} from '../engine/types';
+import type { EngineEvent, EngineInput } from '../engine/types';
 import type {
   HouseholdPerson,
   PlanChange,
   SavedPlan,
 } from '../storage/savedPlan';
 import { categorySpending } from '../ynab/categories';
-import {
-  chooseMonths,
-  type Snapshot,
-  type SnapshotAccount,
-} from '../ynab/load';
+import { chooseMonths, type Snapshot } from '../ynab/load';
 import { categoryOverrides, type CategoryOverrides } from './categoryOverrides';
+import {
+  accountsByOwner,
+  balanceAndContribution,
+  hasRoomNote,
+  ownerOf,
+  toPerson,
+  toRooms,
+} from './household';
 
-const REGISTERED_TYPES: RegisteredType[] = ['tax-free', 'tax-deferred'];
 const DEFAULT_RETIREMENT_AGE = 60;
 
 export interface AssembledPlan {
@@ -35,54 +30,6 @@ export interface AssembledPlan {
   retirementMonth?: Month;
   peopleMissingBirthdates: string[];
 }
-
-export const ownerOf = (account: SnapshotAccount, household: HouseholdPerson[]) => {
-  const [firstWord = ''] = account.name.trim().toLowerCase().split(/\s+/);
-  const owner = household.find(
-    ({ name }) => name.trim().toLowerCase() === firstWord,
-  );
-  return owner?.name ?? HOUSEHOLD;
-};
-
-export const highest = (amounts: (number | undefined)[]) => {
-  const noted = amounts.filter((amount) => amount !== undefined);
-  return noted.length > 0 ? Math.max(...noted) : undefined;
-};
-
-export const toPerson = (id: string, owned: SnapshotAccount[]): Person => ({
-  id,
-  monthlyTakeHome: highest(owned.map((a) => a.settings.monthlyTakeHome)),
-  annualIncome: highest(owned.map((a) => a.settings.annualIncome)),
-});
-
-const hasRoomNote = ({ settings }: SnapshotAccount) =>
-  settings.annualIncome !== undefined ||
-  (REGISTERED_TYPES.some((type) => type === settings.taxType) &&
-    (settings.roomAvailable !== undefined ||
-      settings.roomAddedPerYear !== undefined));
-
-const toRooms = (owner: string, owned: SnapshotAccount[]): Room[] =>
-  REGISTERED_TYPES.map((type) => {
-    const ofType = owned.filter((a) => a.settings.taxType === type);
-    return {
-      owner,
-      type,
-      available: highest(ofType.map((a) => a.settings.roomAvailable)) ?? 0,
-      addedPerYear: highest(ofType.map((a) => a.settings.roomAddedPerYear)),
-    };
-  });
-
-export const balanceAndContribution = (
-  owner: string,
-  { savingsBalance, settings }: SnapshotAccount,
-): Account[] => {
-  const { taxType = 'taxable', monthlyContribution = 0 } = settings;
-  const contributionType = owner === HOUSEHOLD ? 'taxable' : taxType;
-  return [
-    { owner, type: taxType, balance: savingsBalance, monthlyContribution: 0 },
-    { owner, type: contributionType, balance: 0, monthlyContribution },
-  ].filter((a) => a.balance !== 0 || a.monthlyContribution !== 0);
-};
 
 const toRetirement = ({
   name,
@@ -180,9 +127,10 @@ export const assemblePlan = (
   { settings, people, planChanges }: SavedPlan,
   today: string,
 ): AssembledPlan => {
+  const byOwner = accountsByOwner(snapshot.accounts, people);
   const household = people.map(({ name }) => ({
     name,
-    owned: snapshot.accounts.filter((a) => ownerOf(a, people) === name),
+    owned: byOwner.get(name) ?? [],
   }));
   const roomIsLimited = household.some(({ owned }) => owned.some(hasRoomNote));
   const upcoming = (state: PlanChange['state']) =>

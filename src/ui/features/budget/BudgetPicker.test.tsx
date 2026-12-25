@@ -125,6 +125,27 @@ it('can try again after a failed load', async () => {
   expect(await screen.findAllByText(HOME_FI)).not.toHaveLength(0);
 });
 
+it('does not download the budget again when only the list failed', async () => {
+  signedInWithSavedBudget('home');
+  let listFails = true;
+  let budgetLoads = 0;
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/plans/home')) {
+      budgetLoads++;
+      return Response.json({ data: { plan: home } });
+    }
+    if (listFails) throw new TypeError('Failed to fetch');
+    return Response.json({ data: { plans: [home] } });
+  });
+  openApp();
+
+  const retry = await screen.findByRole('button', { name: 'Try again' });
+  listFails = false;
+  fireEvent.click(retry);
+  await screen.findByLabelText('Budget');
+  expect(budgetLoads).toBe(1);
+});
+
 it('averages spending over the months chosen', async () => {
   const month = (date: string, dollars: number) => ({
     month: date,

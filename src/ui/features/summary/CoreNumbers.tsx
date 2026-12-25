@@ -3,6 +3,7 @@ import { useId, useMemo, useRef, useState } from 'react';
 import { MINOR_MONTHLY_DIFFERENCE } from '../../../plan/categoryOverrides';
 import type { Goal, GoalId } from '../../../results/goals';
 import type { MinimumContribution } from '../../../results/minimumContribution';
+import { ForecastSlot } from '../../components/ForecastSlot';
 import { Button } from '../../components/ui/button';
 import { Dialog, DialogTrigger } from '../../components/ui/dialog';
 import {
@@ -245,12 +246,10 @@ const OverriddenCategories = () => {
   );
 };
 
-export const CoreNumbers = () => {
+const ProgressToFi = () => {
   const { forecast, currency, settings } = usePlan();
   const headingId = useId();
-  if (!forecast) return null;
-
-  const { needsRetirementDate, spending, monthlyContribution } = forecast;
+  const { needsRetirementDate, spending, monthlyContribution } = forecast!;
   return (
     <Dialog>
       <TooltipProvider>
@@ -290,3 +289,9 @@ export const CoreNumbers = () => {
     </Dialog>
   );
 };
+
+export const CoreNumbers = () => (
+  <ForecastSlot placeholderClassName="mt-8 h-64 xl:h-44">
+    <ProgressToFi />
+  </ForecastSlot>
+);

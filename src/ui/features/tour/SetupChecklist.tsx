@@ -9,13 +9,21 @@ import { ProfileContent } from '../profile/ProfileDialog';
 interface Step {
   name: string;
   hint: ReactNode;
-  isDone: boolean;
+  // Undefined until the budget loads, when it depends on that.
+  isDone: boolean | undefined;
   action?: ReactNode;
 }
 
 const useSteps = (): Step[] => {
-  const { token, snapshot, actualAmounts, people, planChanges } = usePlan();
-  const isConnected = !!token && !!snapshot;
+  const {
+    token,
+    snapshot,
+    isBudgetLoading,
+    actualAmounts,
+    people,
+    planChanges,
+  } = usePlan();
+  const isConnected = isBudgetLoading ? undefined : !!token && !!snapshot;
   return [
     {
       name: 'Connect YNAB',
@@ -88,12 +96,13 @@ const StepRow = ({ name, hint, isDone, action }: Step) => (
 );
 
 export const SetupChecklist = () => {
-  const { tourSeen, isTourOpen, forecast, dispatch } = usePlan();
+  const { tourSeen, isTourOpen, dispatch } = usePlan();
   const steps = useSteps();
   const headingId = useId();
   const isAllDone = steps.every(({ isDone }) => isDone);
 
-  const isOffered = !tourSeen && !isAllDone && !!forecast;
+  const isOffered =
+    !tourSeen && steps.some(({ isDone }) => isDone === false);
   if (!isTourOpen && !isOffered) return null;
 
   return (

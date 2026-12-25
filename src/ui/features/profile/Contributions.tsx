@@ -76,16 +76,9 @@ export const PersonPay = ({ name }: { name: string }) => {
   const { token, snapshot, people, currency } = usePlan();
   if (!token || !snapshot) return null;
 
-  const pay = payOf(snapshot, people, name);
-  const { annualIncome, monthlyTakeHome } = pay;
+  const { annualIncome, monthlyTakeHome } = payOf(snapshot, people, name);
   const source = (setting: 'annualIncome' | 'monthlyTakeHome') => {
-    const names = accountsSettingPay(
-      snapshot,
-      people,
-      name,
-      setting,
-      pay[setting],
-    );
+    const names = accountsSettingPay(snapshot, people, name, setting);
     return (
       names.length > 0 && (
         <span className="text-muted-foreground"> from {names.join(', ')}</span>

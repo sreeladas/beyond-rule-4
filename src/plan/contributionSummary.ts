@@ -2,13 +2,13 @@ import type { Person, TaxType } from '../engine/types';
 import type { HouseholdPerson } from '../storage/savedPlan';
 import type { Snapshot, SnapshotAccount } from '../ynab/load';
 import {
+  accountsByOwner,
   balanceAndContribution,
   highest,
-  ownerOf,
   toPerson,
-} from './assemblePlan';
+} from './household';
 
-export const TAX_TYPES = ['tax-free', 'tax-deferred', 'taxable'] as const;
+const TAX_TYPES = ['tax-free', 'tax-deferred', 'taxable'] as const;
 
 export interface TypeSummary {
   type: TaxType;
@@ -50,47 +50,42 @@ const summaryOf = (owner: string, owned: SnapshotAccount[]) => {
   );
 };
 
-export const payOf = (
+const ownedBy = (
   { accounts }: Snapshot,
   people: HouseholdPerson[],
   name: string,
-): Person =>
-  toPerson(
-    name,
-    accounts.filter((account) => ownerOf(account, people) === name),
-  );
+) => accountsByOwner(accounts, people).get(name) ?? [];
+
+export const payOf = (
+  snapshot: Snapshot,
+  people: HouseholdPerson[],
+  name: string,
+): Person => toPerson(name, ownedBy(snapshot, people, name));
 
 export const accountsSettingPay = (
-  { accounts }: Snapshot,
+  snapshot: Snapshot,
   people: HouseholdPerson[],
   name: string,
   setting: 'annualIncome' | 'monthlyTakeHome',
-  amount: number | undefined,
-): string[] =>
-  accounts
-    .filter(
-      (account) =>
-        amount !== undefined &&
-        ownerOf(account, people) === name &&
-        account.settings[setting] === amount,
-    )
-    .map((account) => account.name);
+): string[] => {
+  const amount = payOf(snapshot, people, name)[setting];
+  return amount === undefined
+    ? []
+    : ownedBy(snapshot, people, name)
+        .filter((account) => account.settings[setting] === amount)
+        .map((account) => account.name);
+};
 
 export const contributionsByOwner = (
   { accounts }: Snapshot,
   people: HouseholdPerson[],
-): Map<string, ContributionSummary> => {
-  const owners = new Set(accounts.map((account) => ownerOf(account, people)));
-  return new Map(
-    [...owners].map((owner) => [
+): Map<string, ContributionSummary> =>
+  new Map(
+    [...accountsByOwner(accounts, people)].map(([owner, owned]) => [
       owner,
-      summaryOf(
-        owner,
-        accounts.filter((account) => ownerOf(account, people) === owner),
-      ),
+      summaryOf(owner, owned),
     ]),
   );
-};
 
 export const householdContributions = (
   summaries: ContributionSummary[],

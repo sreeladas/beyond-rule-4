@@ -10,11 +10,8 @@ import {
 import { EXPECTED, steadyReturn } from '../../engine/returns';
 import { simulate } from '../../engine/simulate';
 import { assemblePlan, type AssembledPlan } from '../../plan/assemblePlan';
-import {
-  totalBalance,
-  withTriedAmounts,
-  type TriedAmounts,
-} from '../../results/tryAmounts';
+import { totalOf } from '../../results/accountTotals';
+import { withTriedAmounts, type TriedAmounts } from '../../results/tryAmounts';
 import { agesIn } from '../../results/ages';
 import { coastDates } from '../../results/coast';
 import {
@@ -27,10 +24,7 @@ import {
   monthsLaterIfSpendingMoreAndSavingTheSame,
 } from '../../results/impact';
 import { fiMonth } from '../../results/milestones';
-import {
-  contributionToRetire,
-  totalMonthlyContribution,
-} from '../../results/minimumContribution';
+import { contributionToRetire } from '../../results/minimumContribution';
 import { netWorthOverTime } from '../../results/netWorth';
 import {
   loadPlan,
@@ -41,7 +35,12 @@ import {
 import { loadSampleData, type Snapshot } from '../../ynab/load';
 import { savedToken, signOut } from '../../ynab/signIn';
 import { todaysDate } from '../format/dates';
-import { PlanContext, type Forecast, type PlanAction } from './usePlan';
+import {
+  PlanContext,
+  TriedAmountsContext,
+  type Forecast,
+  type PlanAction,
+} from './usePlan';
 
 const EXTRA_MONTHLY_SPENDING = 250;
 // Kept for the tab, so the tour is still open on return from YNAB's sign-in.
@@ -51,6 +50,7 @@ const NOTHING_TRIED: TriedAmounts = {};
 interface PlanState {
   savedPlan: SavedPlan;
   snapshot?: Snapshot;
+  budgetLoadFailed: boolean;
   token?: string;
   signInExpired: boolean;
   isTourOpen: boolean;
@@ -77,8 +77,11 @@ const reducePlan = (state: PlanState, action: PlanAction): PlanState => {
       return {
         ...state,
         snapshot: action.snapshot,
+        budgetLoadFailed: false,
         triedAmounts: NOTHING_TRIED,
       };
+    case 'fail-budget-load':
+      return { ...state, budgetLoadFailed: true };
     case 'try-amounts':
       return {
         ...state,
@@ -96,6 +99,7 @@ const reducePlan = (state: PlanState, action: PlanAction): PlanState => {
         token: undefined,
         signInExpired: action.expired,
         snapshot: loadSampleData(),
+        budgetLoadFailed: false,
         triedAmounts: NOTHING_TRIED,
       };
   }
@@ -107,6 +111,7 @@ const startingState = (savedPlan: SavedPlan): PlanState => {
     savedPlan,
     token,
     signInExpired: false,
+    budgetLoadFailed: false,
     isTourOpen: sessionStorage.getItem(TOUR_OPEN_KEY) !== null,
     triedAmounts: NOTHING_TRIED,
     snapshot: token ? undefined : loadSampleData(),
@@ -169,7 +174,7 @@ const expectedForecast = (
       afterPlanChanges: spendingAfterAllPlannedChanges(input),
     },
     categoryOverrides: plan.categoryOverrides,
-    monthlyContribution: totalMonthlyContribution(input),
+    monthlyContribution: totalOf(input, 'monthlyContribution'),
     agesIn: (month) => agesIn(month, people),
     netWorth: netWorthOverTime(
       simulation,
@@ -188,6 +193,7 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
     {
       savedPlan,
       snapshot,
+      budgetLoadFailed,
       token,
       signInExpired,
       isTourOpen,
@@ -241,14 +247,19 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       tourSeen: savedPlan.tourSeen,
       isTourOpen,
       snapshot,
+      isBudgetLoading:
+        !!token &&
+        !!savedPlan.settings.budgetId &&
+        !snapshot &&
+        !budgetLoadFailed,
+      budgetLoadFailed,
       currency: savedPlan.settings.currency ?? snapshot?.currency ?? 'CAD',
       forecast,
       actualForecast,
       actualAmounts: plan && {
-        netWorth: totalBalance(plan.input),
+        netWorth: totalOf(plan.input, 'balance'),
         monthlyContribution: actualForecast!.monthlyContribution,
       },
-      triedAmounts,
       token,
       signInExpired,
       dispatch,
@@ -259,12 +270,16 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       plan,
       forecast,
       actualForecast,
-      triedAmounts,
+      budgetLoadFailed,
       token,
       signInExpired,
       isTourOpen,
     ],
   );
 
-  return <PlanContext value={value}>{children}</PlanContext>;
+  return (
+    <PlanContext value={value}>
+      <TriedAmountsContext value={triedAmounts}>{children}</TriedAmountsContext>
+    </PlanContext>
+  );
 };

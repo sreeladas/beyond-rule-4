@@ -1,6 +1,7 @@
 import { ChevronDownIcon } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import type { CategoryImpact, CutEffect } from '../../../results/impact';
+import { ForecastSlot } from '../../components/ForecastSlot';
 import {
   HoverOrTapTooltip,
   TooltipProvider,
@@ -81,12 +82,12 @@ const CategoryRow = ({
 );
 
 const ImpactDetails = () => {
-  const { forecast, currency } = usePlan();
+  const { actualForecast, currency } = usePlan();
   const { categories, extraSpending } = useMemo(
-    () => forecast!.expenseImpact(),
-    [forecast],
+    () => actualForecast!.expenseImpact(),
+    [actualForecast],
   );
-  const reachesFi = forecast!.progress.goals.some(
+  const reachesFi = actualForecast!.progress.goals.some(
     ({ id, month }) => id === 'fi' && month !== null,
   );
   const alreadyFi = categories.every(
@@ -134,12 +135,10 @@ const ImpactDetails = () => {
   );
 };
 
-export const ExpenseImpact = () => {
-  const { forecast } = usePlan();
+const ImpactSection = () => {
   const [isOpen, setIsOpen] = useState(false);
   const headingId = useId();
   const contentId = useId();
-  if (!forecast) return null;
 
   return (
     <section
@@ -167,3 +166,9 @@ export const ExpenseImpact = () => {
     </section>
   );
 };
+
+export const ExpenseImpact = () => (
+  <ForecastSlot placeholderClassName="mt-8 h-14">
+    <ImpactSection />
+  </ForecastSlot>
+);
