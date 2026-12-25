@@ -1,35 +1,16 @@
-### STAGE 1: Build ###
+FROM node:24-alpine AS builder
+WORKDIR /app
 
-# We label our stage as 'builder'
-FROM node:22-alpine AS builder
-
-COPY package*.json ./
-
-RUN npm set progress=false && npm config set depth 0 && npm cache clean --force
-
-## Storing node modules on a separate layer will prevent unnecessary npm installs at each build
-RUN npm i && mkdir /ng-app && cp -R ./node_modules ./ng-app
-
-WORKDIR /ng-app
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
 
 COPY . .
-
-## Build the angular app in production mode and store the artifacts in dist folder
-RUN npm run build
+RUN CLIENT_ID=__CLIENT_ID__ APP_URL=__APP_URL__ npm run build
 
 
-### STAGE 2: Setup ###
+FROM caddy:2-alpine
 
-FROM nginx:1.27.4-alpine
+COPY caddy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=builder /app/dist /srv
 
-## Copy our default nginx config
-COPY nginx/default.conf /etc/nginx/conf.d/
-
-## Remove default nginx website
-RUN rm -rf /usr/share/nginx/html/*
-
-## From 'builder' stage copy over the artifacts in dist folder to default nginx public folder
-COPY --from=builder /ng-app/dist/browser /usr/share/nginx/html
-
-## Replace environment variables + start app
-CMD ["/bin/sh",  "-c",  "envsubst < /usr/share/nginx/html/assets/env.template.js > /usr/share/nginx/html/assets/env.js && exec nginx -g 'daemon off;'"]
+CMD ["sh", "-ec", ": \"${CLIENT_ID:?}\" \"${APP_URL:?}\"; sed -i \"s|__CLIENT_ID__|$CLIENT_ID|g; s|__APP_URL__|$APP_URL|g\" /srv/assets/*.js; exec caddy run --config /etc/caddy/Caddyfile"]
