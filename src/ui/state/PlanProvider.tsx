@@ -36,6 +36,7 @@ import {
 import { loadSampleData, type Snapshot } from '../../ynab/load';
 import { savedToken, signOut } from '../../ynab/signIn';
 import { todaysDate } from '../format/dates';
+import { matchesMedia } from '../lib/mediaQuery';
 import {
   PlanContext,
   TriedAmountsContext,
@@ -46,6 +47,7 @@ import {
 const EXTRA_MONTHLY_SPENDING = 250;
 // Kept for the tab, so the tour is still open on return from YNAB's sign-in.
 const TOUR_OPEN_KEY = 'ff-tour-open';
+const PHONE_WIDTH = '(width < 40rem)';
 const NOTHING_TRIED: TriedAmounts = {};
 
 interface PlanState {
@@ -55,6 +57,7 @@ interface PlanState {
   token?: string;
   signInExpired: boolean;
   isTourOpen: boolean;
+  isPlanChangesOpen: boolean;
   triedAmounts: TriedAmounts;
 }
 
@@ -94,6 +97,8 @@ const reducePlan = (state: PlanState, action: PlanAction): PlanState => {
       return { ...state, isTourOpen: true };
     case 'finish-tour':
       return { ...withSaved({ tourSeen: true }), isTourOpen: false };
+    case 'show-plan-changes':
+      return { ...state, isPlanChangesOpen: action.isOpen };
     case 'sign-out':
       return {
         ...state,
@@ -114,6 +119,7 @@ const startingState = (savedPlan: SavedPlan): PlanState => {
     signInExpired: false,
     budgetLoadFailed: false,
     isTourOpen: sessionStorage.getItem(TOUR_OPEN_KEY) !== null,
+    isPlanChangesOpen: !matchesMedia(PHONE_WIDTH),
     triedAmounts: NOTHING_TRIED,
     snapshot: token ? undefined : loadSampleData(),
   };
@@ -200,6 +206,7 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       token,
       signInExpired,
       isTourOpen,
+      isPlanChangesOpen,
       triedAmounts,
     },
     dispatch,
@@ -242,6 +249,7 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
     [plan, people, settledAmounts, actualForecast],
   );
 
+  const budgetCurrency = snapshot?.currency ?? 'CAD';
   const value = useMemo(
     () => ({
       settings: savedPlan.settings,
@@ -249,6 +257,7 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       planChanges: savedPlan.planChanges,
       tourSeen: savedPlan.tourSeen,
       isTourOpen,
+      isPlanChangesOpen,
       snapshot,
       isBudgetLoading:
         !!token &&
@@ -256,7 +265,8 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
         !snapshot &&
         !budgetLoadFailed,
       budgetLoadFailed,
-      currency: savedPlan.settings.currency ?? snapshot?.currency ?? 'CAD',
+      currency: savedPlan.settings.currency ?? budgetCurrency,
+      budgetCurrency,
       forecast,
       actualForecast,
       actualAmounts: plan && {
@@ -270,6 +280,7 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
     [
       savedPlan,
       snapshot,
+      budgetCurrency,
       plan,
       forecast,
       actualForecast,
@@ -277,6 +288,7 @@ export const PlanProvider = ({ children }: { children: ReactNode }) => {
       token,
       signInExpired,
       isTourOpen,
+      isPlanChangesOpen,
     ],
   );
 

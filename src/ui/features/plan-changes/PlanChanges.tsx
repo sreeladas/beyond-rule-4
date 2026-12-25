@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { formatShortMonth, todaysDate } from '@/format/dates';
 import { formatMoneyChange } from '@/format/money';
-import { matchesMedia } from '@/lib/mediaQuery';
 import { usePlan } from '@/state/usePlan';
 import { ProfileContent } from '../profile/ProfileDialog';
 import { AMOUNTS, displayName } from './amounts';
@@ -14,8 +13,6 @@ import { PlanChangeEditor } from './PlanChangeEditor';
 import { SwipeCard } from './SwipeCard';
 
 const LAST = '9999';
-
-const isPhoneWidth = () => matchesMedia('(width < 40rem)');
 
 const STATES = [
   { state: 'on', label: 'On' },
@@ -179,11 +176,10 @@ const retirementRow = ({ name, retirementDate }: HouseholdPerson) =>
       ];
 
 export const PlanChanges = () => {
-  const { people, planChanges, dispatch } = usePlan();
+  const { people, planChanges, isPlanChangesOpen, dispatch } = usePlan();
   const today = todaysDate();
   const headingId = useId();
   const contentId = useId();
-  const [isCollapsed, setIsCollapsed] = useState(isPhoneWidth);
   const [draft, setDraft] = useState<PlanChange>();
   const [open, setOpen] = useState<{ id: string; sortDate: string }>();
 
@@ -280,28 +276,34 @@ export const PlanChanges = () => {
       className="mt-8 rounded-xl border bg-card"
     >
       <div
-        className={`bg-muted px-4 py-3 ${isCollapsed ? 'rounded-xl' : 'rounded-t-xl border-b'}`}
+        className={`bg-muted px-4 py-3 ${isPlanChangesOpen ? 'rounded-t-xl border-b' : 'rounded-xl'}`}
       >
         <h2 id={headingId} className="text-xl font-semibold">
           <button
             type="button"
             className="flex w-full items-center justify-between"
-            aria-expanded={!isCollapsed}
+            aria-expanded={isPlanChangesOpen}
             aria-controls={contentId}
-            onClick={() => setIsCollapsed(!isCollapsed)}
+            onClick={() =>
+              dispatch({ type: 'show-plan-changes', isOpen: !isPlanChangesOpen })
+            }
           >
             Plan changes
             <ChevronDownIcon
-              className={`size-5 ${isCollapsed ? '' : 'rotate-180'}`}
+              className={`size-5 ${isPlanChangesOpen ? 'rotate-180' : ''}`}
             />
           </button>
         </h2>
-        <p hidden={isCollapsed} className="text-sm text-muted-foreground">
+        <p hidden={!isPlanChangesOpen} className="text-sm text-muted-foreground">
           What will change your saving or spending later, such as buying a home
           or paying off a mortgage.
         </p>
       </div>
-      <div id={contentId} hidden={isCollapsed} className="grid gap-3 p-3">
+      <div
+        id={contentId}
+        hidden={!isPlanChangesOpen}
+        className="grid gap-3 p-3"
+      >
         {planChanges.length > 0 && (
           <p className="text-xs text-muted-foreground sm:hidden">
             Swipe left for On → Compare → Off, right to go back.

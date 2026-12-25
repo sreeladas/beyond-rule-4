@@ -134,7 +134,7 @@ it('says when a change is not counted, and asks before removing it', () => {
 
   click('Edit Inheritance');
   screen.getByText(/Already started/);
-  click('Remove');
+  click('Remove Inheritance');
   expect(savedChanges()).toHaveLength(1);
 
   click('Yes, remove');

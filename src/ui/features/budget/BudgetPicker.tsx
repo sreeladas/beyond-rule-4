@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { Settings } from '../../../storage/savedPlan';
 import { isExpiredSignIn, listBudgets, loadBudget } from '../../../ynab/load';
+import { Select } from '../../components/Select';
 import { Button } from '../../components/ui/button';
 import { usePlan } from '../../state/usePlan';
 
@@ -13,17 +14,13 @@ const MONTHS_LABELS: Record<Settings['monthsToAverage'], string> = {
   all: 'all months',
 };
 
-const SELECT_STYLE =
-  'h-8 min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
-
 const MonthsMenu = () => {
   const { settings, dispatch } = usePlan();
   return (
     <>
       over
-      <select
+      <Select
         aria-label="Average spending over"
-        className={SELECT_STYLE}
         value={settings.monthsToAverage}
         onChange={({ target }) =>
           dispatch({
@@ -39,7 +36,7 @@ const MonthsMenu = () => {
             {label}
           </option>
         ))}
-      </select>
+      </Select>
     </>
   );
 };
@@ -118,9 +115,8 @@ const BudgetMenu = ({ token }: { token: string }) => {
       {budgets && (
         <div className="flex max-w-full items-center gap-2">
           Reading
-          <select
+          <Select
             aria-label="Budget"
-            className={SELECT_STYLE}
             value={budgetId ?? ''}
             onChange={(event) => chooseBudget(event.target.value)}
           >
@@ -132,7 +128,7 @@ const BudgetMenu = ({ token }: { token: string }) => {
                 {name}
               </option>
             ))}
-          </select>
+          </Select>
           <MonthsMenu />
         </div>
       )}

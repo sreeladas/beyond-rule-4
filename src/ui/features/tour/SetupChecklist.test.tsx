@@ -9,6 +9,7 @@ import {
 import { loadSampleData } from '../../../ynab/load';
 import { PlanProvider } from '../../state/PlanProvider';
 import { usePlan } from '../../state/usePlan';
+import { PlanChanges } from '../plan-changes/PlanChanges';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { SetupChecklist } from './SetupChecklist';
 
@@ -32,6 +33,7 @@ const show = (saved: Partial<SavedPlan> = {}) => {
       <LoadBudget />
       <SettingsDialog />
       <SetupChecklist />
+      <PlanChanges />
     </PlanProvider>,
   );
 };
@@ -130,4 +132,15 @@ it('waits for the budget only when every other step is done', () => {
 
   show({ ...loading, people: [] });
   screen.getByText('Set up your forecast');
+});
+
+it('opens Plan changes from its step on a phone', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  show();
+  vi.unstubAllGlobals();
+  click('Show steps');
+  expect(screen.queryByRole('button', { name: 'Add a change' })).toBeNull();
+
+  fireEvent.click(screen.getByRole('link', { name: 'Go to Plan changes' }));
+  screen.getByRole('button', { name: 'Add a change' });
 });

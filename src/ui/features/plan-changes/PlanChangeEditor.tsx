@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { PlanChange } from '../../../storage/savedPlan';
 import { DateField } from '@/components/DateField';
 import { Field } from '@/components/Field';
+import { RemoveButton } from '@/components/RemoveButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AMOUNTS, displayName, type AmountKey } from './amounts';
@@ -65,7 +66,6 @@ export const PlanChangeEditor = ({
     AMOUNTS.map(({ key }) => key).filter((key) => change[key] !== 0),
   );
   const [justAdded, setJustAdded] = useState<AmountKey>();
-  const [isConfirming, setIsConfirming] = useState(false);
   const { startDate, endDate } = change;
   const endsTooEarly =
     endDate !== undefined && endDate.slice(0, 7) <= startDate.slice(0, 7);
@@ -166,30 +166,16 @@ export const PlanChangeEditor = ({
           Saves once it has a name and a start date.
         </p>
       )}
-      {isSaved && isConfirming && (
-        <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
-          <span className="mr-auto">Remove {displayName(change)}?</span>
-          <Button
-            variant="outline"
-            size="sm"
-            autoFocus
-            onClick={() => setIsConfirming(false)}
-          >
-            Keep
-          </Button>
-          <Button variant="destructive" size="sm" onClick={onRemove}>
-            Yes, remove
-          </Button>
-        </div>
-      )}
-      {!isConfirming && (
+      {isSaved ? (
+        <RemoveButton name={displayName(change)} onRemove={onRemove} />
+      ) : (
         <Button
           variant="ghost"
           size="sm"
           className="justify-self-end"
-          onClick={() => (isSaved ? setIsConfirming(true) : onRemove())}
+          onClick={onRemove}
         >
-          {isSaved ? 'Remove' : 'Cancel'}
+          Cancel
         </Button>
       )}
     </div>

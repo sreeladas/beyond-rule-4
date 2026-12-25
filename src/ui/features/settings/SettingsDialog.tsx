@@ -2,6 +2,7 @@ import { SettingsIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Field } from '@/components/Field';
 import { HeaderButton } from '@/components/HeaderButton';
+import { Select } from '@/components/Select';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -16,6 +17,26 @@ import { Input } from '@/components/ui/input';
 import { usePlan } from '@/state/usePlan';
 
 const MAX_PERCENT = 99;
+
+const CURRENCIES = [
+  'AUD',
+  'BRL',
+  'CAD',
+  'CHF',
+  'DKK',
+  'EUR',
+  'GBP',
+  'HKD',
+  'INR',
+  'JPY',
+  'MXN',
+  'NOK',
+  'NZD',
+  'SEK',
+  'SGD',
+  'USD',
+  'ZAR',
+];
 
 interface PercentFieldProps {
   label: string;
@@ -128,6 +149,54 @@ const AssumptionsEditor = () => {
   );
 };
 
+const HiddenCategoriesToggle = () => {
+  const { settings, dispatch } = usePlan();
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5 size-4 shrink-0 accent-primary"
+        checked={settings.includeHiddenCategories}
+        onChange={({ target }) =>
+          dispatch({
+            type: 'change-settings',
+            changes: { includeHiddenCategories: target.checked },
+          })
+        }
+      />
+      Count spending in hidden YNAB categories
+    </label>
+  );
+};
+
+const CurrencyField = () => {
+  const { settings, budgetCurrency, dispatch } = usePlan();
+  return (
+    <Field
+      label="Currency"
+      hint="Changes only how amounts are shown. Nothing is converted."
+    >
+      {(select) => (
+        <Select
+          {...select}
+          value={settings.currency ?? ''}
+          onChange={({ target }) =>
+            dispatch({
+              type: 'change-settings',
+              changes: { currency: target.value || undefined },
+            })
+          }
+        >
+          <option value="">Same as budget ({budgetCurrency})</option>
+          {CURRENCIES.map((currency) => (
+            <option key={currency}>{currency}</option>
+          ))}
+        </Select>
+      )}
+    </Field>
+  );
+};
+
 const ShowSetupSteps = () => {
   const { dispatch } = usePlan();
   return (
@@ -152,10 +221,13 @@ export const SettingsDialog = () => (
       <DialogHeader>
         <DialogTitle>Settings</DialogTitle>
         <DialogDescription>
-          Your assumptions about the world. Changes save as you type.
+          Your assumptions, and how your budget is read and shown. Changes save
+          right away.
         </DialogDescription>
       </DialogHeader>
       <AssumptionsEditor />
+      <HiddenCategoriesToggle />
+      <CurrencyField />
       <ShowSetupSteps />
     </DialogContent>
   </Dialog>

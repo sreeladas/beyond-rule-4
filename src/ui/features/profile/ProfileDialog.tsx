@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { DateField } from '@/components/DateField';
 import { Field } from '@/components/Field';
 import { HeaderButton } from '@/components/HeaderButton';
+import { RemoveButton } from '@/components/RemoveButton';
 import { usePlan } from '@/state/usePlan';
 import {
   HouseholdContributions,
@@ -65,7 +66,6 @@ interface PersonRowProps {
 }
 
 const PersonRow = ({ row, onChange, onRemove }: PersonRowProps) => {
-  const [isConfirming, setIsConfirming] = useState(false);
   const { typedName, person } = row;
   const displayName = typedName.trim() || 'this person';
   const isBlank = typedName.trim() === '' && !hasDates(person);
@@ -111,32 +111,11 @@ const PersonRow = ({ row, onChange, onRemove }: PersonRowProps) => {
           <PersonContributions name={person.name} />
         </>
       )}
-      {isConfirming ? (
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className="mr-auto">Remove {displayName}?</span>
-          <Button
-            variant="outline"
-            size="sm"
-            autoFocus
-            onClick={() => setIsConfirming(false)}
-          >
-            Keep
-          </Button>
-          <Button variant="destructive" size="sm" onClick={onRemove}>
-            Yes, remove
-          </Button>
-        </div>
-      ) : (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-self-end"
-          aria-label={`Remove ${displayName}`}
-          onClick={() => (isBlank ? onRemove() : setIsConfirming(true))}
-        >
-          Remove
-        </Button>
-      )}
+      <RemoveButton
+        name={displayName}
+        asksFirst={!isBlank}
+        onRemove={onRemove}
+      />
     </li>
   );
 };

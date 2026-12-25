@@ -25,6 +25,7 @@ export type PlanAction =
   | { type: 'stop-trying-amounts' }
   | { type: 'open-tour' }
   | { type: 'finish-tour' }
+  | { type: 'show-plan-changes'; isOpen: boolean }
   | { type: 'sign-out'; expired: boolean };
 
 export interface ExpenseImpact {
@@ -51,10 +52,12 @@ interface PlanContextValue {
   planChanges: PlanChange[];
   tourSeen: boolean;
   isTourOpen: boolean;
+  isPlanChangesOpen: boolean;
   snapshot: Snapshot | undefined;
   isBudgetLoading: boolean;
   budgetLoadFailed: boolean;
   currency: string;
+  budgetCurrency: string;
   forecast: Forecast | undefined;
   actualForecast: Forecast | undefined;
   actualAmounts: Required<TriedAmounts> | undefined;

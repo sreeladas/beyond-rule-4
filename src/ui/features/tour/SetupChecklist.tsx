@@ -22,6 +22,7 @@ const useSteps = (): Step[] => {
     actualAmounts,
     people,
     planChanges,
+    dispatch,
   } = usePlan();
   const isConnected = isBudgetLoading ? undefined : !!token && !!snapshot;
   return [
@@ -65,7 +66,12 @@ const useSteps = (): Step[] => {
       isDone: planChanges.length > 0,
       action: (
         <Button variant="outline" size="sm" asChild>
-          <a href="#plan-changes">Go to Plan changes</a>
+          <a
+            href="#plan-changes"
+            onClick={() => dispatch({ type: 'show-plan-changes', isOpen: true })}
+          >
+            Go to Plan changes
+          </a>
         </Button>
       ),
     },
