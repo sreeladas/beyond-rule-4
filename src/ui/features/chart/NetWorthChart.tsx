@@ -1,5 +1,13 @@
+import { LayersIcon } from 'lucide-react';
 import { useId, useState } from 'react';
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
+import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import type { NetWorthPoint } from '../../../results/netWorth';
 import { Button } from '../../components/ui/button';
 import {
@@ -10,6 +18,7 @@ import {
 import { formatAges } from '../../format/ages';
 import { formatMonth, formatYear } from '../../format/dates';
 import { formatShortMoney, formatWholeMoney } from '../../format/money';
+import { TAX_TYPE_LABELS } from '../../format/taxTypes';
 import { usePlan } from '../../state/usePlan';
 
 const LINES = [
@@ -70,6 +79,32 @@ const LINES = [
 
 type ChartLine = (typeof LINES)[number];
 
+// Bottom of the stack first. Told apart by colour-blind readers in both themes.
+const TAX_TYPES = [
+  { type: 'tax-free', color: '#e76624' },
+  { type: 'tax-deferred', color: '#8a74ea' },
+  { type: 'taxable', color: '#e24d8b' },
+] as const;
+
+const AREA_OPACITY = 0.35;
+
+const AreaKey = ({ color }: { color: string }) => (
+  <span className="flex items-center">
+    <svg width="12" height="12" aria-hidden>
+      <rect
+        x="0.5"
+        y="0.5"
+        width="11"
+        height="11"
+        rx="2"
+        fill={color}
+        fillOpacity={AREA_OPACITY}
+        stroke={color}
+      />
+    </svg>
+  </span>
+);
+
 const LineKey = ({ line }: { line: ChartLine }) => (
   <span className="flex items-center">
     <svg width="20" height="4" aria-hidden>
@@ -86,7 +121,10 @@ const LineKey = ({ line }: { line: ChartLine }) => (
 );
 
 const CHART_CONFIG = Object.fromEntries(
-  LINES.map(({ key, label }) => [key, { label }]),
+  [
+    ...LINES.map(({ key, label }) => [key, { label }]),
+    ...TAX_TYPES.map(({ type }) => [type, { label: TAX_TYPE_LABELS[type] }]),
+  ],
 );
 
 const SHOWN_AT_FIRST: ChartLine['key'][] = ['netWorth', 'fi', 'coast'];
@@ -108,6 +146,7 @@ const yearTicks = (points: NetWorthPoint[]) => {
 export const NetWorthChart = () => {
   const { forecast, currency } = usePlan();
   const [shownKeys, setShownKeys] = useState(SHOWN_AT_FIRST);
+  const [isSplit, setIsSplit] = useState(false);
   const [pinnedIndex, setPinnedIndex] = useState<number>();
   const headingId = useId();
 
@@ -116,6 +155,9 @@ export const NetWorthChart = () => {
     : forecast!.netWorth.untilAfterFi;
   const available = LINES.filter(
     ({ key }) => netWorth[0]?.[key] !== undefined,
+  );
+  const heldTypes = TAX_TYPES.filter(({ type }) =>
+    netWorth.some((point) => point[type] > 0),
   );
   const isShown = ({ key }: ChartLine) => shownKeys.includes(key);
   const toggle = ({ key }: ChartLine) =>
@@ -139,7 +181,7 @@ export const NetWorthChart = () => {
         config={CHART_CONFIG}
         className="mt-4 aspect-auto h-80 w-full"
       >
-        <LineChart
+        <ComposedChart
           data={netWorth}
           margin={{ top: 8, right: 16, left: 8 }}
           // A tap clicks before a throttled mousemove has set the month.
@@ -191,12 +233,14 @@ export const NetWorthChart = () => {
                   );
                 }}
                 formatter={(amount, _, { dataKey }) => {
-                  const line = LINES.find(({ key }) => key === dataKey)!;
+                  const line = LINES.find(({ key }) => key === dataKey);
+                  const area = TAX_TYPES.find(({ type }) => type === dataKey);
                   return (
                     <>
-                      <LineKey line={line} />
+                      {line && <LineKey line={line} />}
+                      {area && <AreaKey color={area.color} />}
                       <span className="mr-auto text-muted-foreground">
-                        {line.label}
+                        {line?.label ?? (area && TAX_TYPE_LABELS[area.type])}
                       </span>
                       <span className="font-medium tabular-nums">
                         {formatWholeMoney(Number(amount), currency)}
@@ -207,6 +251,20 @@ export const NetWorthChart = () => {
               />
             }
           />
+          {isSplit &&
+            heldTypes.map(({ type, color }) => (
+              <Area
+                key={type}
+                dataKey={type}
+                stackId="tax-type"
+                fill={color}
+                fillOpacity={AREA_OPACITY}
+                stroke={color}
+                strokeWidth={1}
+                activeDot={false}
+                isAnimationActive={false}
+              />
+            ))}
           {available.map((line) => (
             <Line
               key={line.key}
@@ -219,7 +277,7 @@ export const NetWorthChart = () => {
               isAnimationActive={false}
             />
           ))}
-        </LineChart>
+        </ComposedChart>
       </ChartContainer>
       <div
         role="group"
@@ -239,7 +297,30 @@ export const NetWorthChart = () => {
             {line.label}
           </Button>
         ))}
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-pressed={isSplit}
+          className={isSplit ? '' : 'text-muted-foreground'}
+          onClick={() => setIsSplit(!isSplit)}
+        >
+          <LayersIcon aria-hidden />
+          Net worth by tax type
+        </Button>
       </div>
+      {isSplit && (
+        <ul
+          aria-label="Tax types on the chart"
+          className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs"
+        >
+          {heldTypes.map(({ type, color }) => (
+            <li key={type} className="flex gap-1.5">
+              <AreaKey color={color} />
+              {TAX_TYPE_LABELS[type]}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 };

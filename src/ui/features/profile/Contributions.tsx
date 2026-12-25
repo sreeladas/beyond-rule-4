@@ -7,13 +7,8 @@ import {
   type TypeSummary,
 } from '../../../plan/contributionSummary';
 import { formatWholeMoney } from '../../format/money';
+import { TAX_TYPE_LABELS } from '../../format/taxTypes';
 import { usePlan } from '../../state/usePlan';
-
-const TYPE_LABELS = {
-  'tax-free': 'Tax-free',
-  'tax-deferred': 'Tax-deferred',
-  taxable: 'Taxable',
-};
 
 const useContributions = () => {
   const { token, snapshot, people } = usePlan();
@@ -54,7 +49,7 @@ const ContributionTable = ({
         {summary.byType.map((row) => (
           <tr key={row.type}>
             <th scope="row" className="text-left font-normal">
-              {TYPE_LABELS[row.type]}
+              {TAX_TYPE_LABELS[row.type]}
             </th>
             <td className="text-right">{money(row.monthly)}</td>
             <td className="text-right">{roomText(row)}</td>

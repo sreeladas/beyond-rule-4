@@ -1,6 +1,11 @@
 import type { Month } from '../engine/month';
 import type { ReturnPath } from '../engine/returns';
-import type { EngineInput, MonthRow, Simulation } from '../engine/types';
+import type {
+  EngineInput,
+  MonthRow,
+  Simulation,
+  TaxType,
+} from '../engine/types';
 import { FIVE_YEARS } from './coast';
 import {
   afterTaxFiTarget,
@@ -9,7 +14,7 @@ import {
 } from './fi';
 import { principalByRow } from './milestones';
 
-export interface NetWorthPoint {
+export interface NetWorthPoint extends Record<TaxType, number> {
   month: Month;
   netWorth: number;
   contributions: number;
@@ -27,6 +32,12 @@ export interface NetWorthOverTime {
 }
 
 const MONTHS_SHOWN_AFTER_FI = 60;
+
+const balancesByTaxType = ({ accounts }: MonthRow): Record<TaxType, number> => {
+  const balances = { 'tax-free': 0, 'tax-deferred': 0, taxable: 0 };
+  for (const { type, balance } of accounts) balances[type] += balance;
+  return balances;
+};
 
 const growthUntilFi = (
   today: MonthRow,
@@ -74,6 +85,7 @@ export const netWorthOverTime = (
     return {
       month: row.month,
       netWorth: row.total,
+      ...balancesByTaxType(row),
       contributions,
       returns: row.total - contributions,
       fi: balanceNeededBeforeTax(target, row),

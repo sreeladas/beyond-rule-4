@@ -79,6 +79,18 @@ it('adds the lines that are off at first when they are turned on', async () => {
   );
 });
 
+it('splits net worth by the tax types held', async () => {
+  showChart();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Net worth by tax type' }),
+  );
+  hoverOverLastMonth();
+  const tooltip = (await screen.findByText('March 2069')).parentElement!;
+  expect(tooltip.textContent).toBe(
+    'March 2069Net worth$1,197,810FI$844,546Tax-free$34,873Taxable$1,162,936',
+  );
+});
+
 it('follows Years at Coast to FI, ignoring retirements', async () => {
   savePlan({
     ...loadPlan(),
