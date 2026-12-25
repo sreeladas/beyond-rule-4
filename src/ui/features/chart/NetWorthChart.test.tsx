@@ -23,6 +23,9 @@ const showChart = () =>
 
 const RIGHT_EDGE = 304;
 
+// Recharts also leaves the last label it measured in a hidden span.
+const AXIS_LABEL = { selector: 'tspan' };
+
 const hoverOverLastMonth = () =>
   fireEvent.mouseMove(screen.getByRole('application', { hidden: true }), {
     clientX: RIGHT_EDGE,
@@ -55,6 +58,31 @@ it('ends 5 years after FI, with the amounts for the month hovered', async () => 
   const tooltip = (await screen.findByText('March 2069')).parentElement!;
   expect(tooltip.textContent).toBe(
     'March 2069Net worth$1,197,810FI$844,546',
+  );
+});
+
+it('runs to a retirement later than that, naming the plan changes near the month hovered', async () => {
+  const change = {
+    monthlySavingChange: 0,
+    fixedPayment: false,
+    annualSpendingChange: 1200,
+    oneTimeAmount: -5000,
+    state: 'on' as const,
+  };
+  savePlan({
+    ...loadPlan(),
+    people: [{ name: 'S', retirementDate: '2075-01-01' }],
+    planChanges: [
+      { ...change, id: 'far', name: 'New roof', startDate: '2074-06-01' },
+      { ...change, id: 'near', name: 'New car', startDate: '2074-10-01' },
+    ],
+  });
+  showChart();
+  hoverOverLastMonth();
+  const label = (await screen.findByText('January 2075: S retires'))
+    .parentElement!;
+  expect(label.textContent).toBe(
+    'January 2075October 2074: New carJanuary 2075: S retires',
   );
 });
 
@@ -95,10 +123,10 @@ it('makes room for the margins, which replace the tax types', async () => {
   showChart();
   const split = screen.getByRole('button', { name: 'Net worth by tax type' });
   const margins = screen.getByRole('button', { name: 'Net worth margins' });
-  await screen.findByText('$1.2M');
+  await screen.findByText('$1.2M', AXIS_LABEL);
   fireEvent.click(split);
   fireEvent.click(margins);
-  await screen.findByText('$2.4M');
+  await screen.findByText('$2.4M', AXIS_LABEL);
   expect(split.getAttribute('aria-pressed')).toBe('false');
   hoverOverLastMonth();
   const tooltip = (await screen.findByText('March 2069')).parentElement!;

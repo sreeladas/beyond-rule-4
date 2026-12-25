@@ -1,6 +1,7 @@
 import type { Month } from '../engine/month';
 import type { ReturnPath } from '../engine/returns';
 import type {
+  EngineEvent,
   EngineInput,
   MonthRow,
   Simulation,
@@ -29,6 +30,7 @@ export interface NetWorthPoint extends Record<TaxType, number> {
 export interface NetWorthOverTime {
   untilAfterFi: NetWorthPoint[];
   untilYearsAtCoastEnd: NetWorthPoint[];
+  upcomingEvents: EngineEvent[];
 }
 
 const MONTHS_SHOWN_AFTER_FI = 60;
@@ -38,6 +40,13 @@ const balancesByTaxType = ({ accounts }: MonthRow): Record<TaxType, number> => {
   for (const { type, balance } of accounts) balances[type] += balance;
   return balances;
 };
+
+// A plan change with several amounts is several events with one id.
+const oncePerChange = (events: EngineEvent[]) =>
+  events.filter(
+    ({ id, month }, i) =>
+      events.findIndex((e) => e.id === id && e.month === month) === i,
+  );
 
 const growthUntilFi = (
   today: MonthRow,
@@ -95,10 +104,21 @@ export const netWorthOverTime = (
       yearsAtCoast: yearsAtCoast.balances[i],
     };
   });
+  const upcomingEvents = oncePerChange(
+    input.events.filter(({ month }) => month >= input.startMonth),
+  ).toSorted((a, b) => a.month - b.month);
+  const lastRetirement = upcomingEvents.findLast(
+    ({ kind }) => kind === 'retirement',
+  );
   const lengthUntilAfterFi =
     fiMonth === null
       ? points.length
-      : fiMonth - input.startMonth + MONTHS_SHOWN_AFTER_FI + 1;
+      : Math.max(
+          fiMonth + MONTHS_SHOWN_AFTER_FI,
+          lastRetirement?.month ?? 0,
+        ) -
+        input.startMonth +
+        1;
   return {
     untilAfterFi: points.slice(0, lengthUntilAfterFi),
     untilYearsAtCoastEnd: points.slice(
@@ -107,5 +127,6 @@ export const netWorthOverTime = (
         ? Math.max(lengthUntilAfterFi, yearsAtCoast.balances.length)
         : lengthUntilAfterFi,
     ),
+    upcomingEvents,
   };
 };

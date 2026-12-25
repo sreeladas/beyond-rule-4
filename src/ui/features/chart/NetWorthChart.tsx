@@ -5,9 +5,11 @@ import {
   CartesianGrid,
   ComposedChart,
   Line,
+  ReferenceLine,
   XAxis,
   YAxis,
 } from 'recharts';
+import type { EngineEvent } from '../../../engine/types';
 import type { NetWorthPoint } from '../../../results/netWorth';
 import { Button } from '../../components/ui/button';
 import {
@@ -20,6 +22,7 @@ import { formatMonth, formatYear } from '../../format/dates';
 import { formatShortMoney, formatWholeMoney } from '../../format/money';
 import { TAX_TYPE_LABELS } from '../../format/taxTypes';
 import { usePlan } from '../../state/usePlan';
+import { displayName } from '../plan-changes/amounts';
 
 const LINES = [
   { key: 'netWorth', label: 'Net worth', color: 'var(--chart-3)', width: 2 },
@@ -133,6 +136,9 @@ const SHOWN_AT_FIRST: ChartLine['key'][] = ['netWorth', 'fi', 'coast'];
 // About a fingertip on a phone.
 const SAME_SPOT_SHARE = 0.05;
 
+// A month is about a pixel wide on a phone.
+const NEARBY_MONTHS = 6;
+
 const MOST_YEAR_TICKS = 9;
 
 const yearTicks = (points: NetWorthPoint[]) => {
@@ -145,7 +151,7 @@ const yearTicks = (points: NetWorthPoint[]) => {
 };
 
 export const NetWorthChart = () => {
-  const { forecast, currency } = usePlan();
+  const { forecast, currency, planChanges } = usePlan();
   const [shownKeys, setShownKeys] = useState(SHOWN_AT_FIRST);
   const [shading, setShading] = useState<'tax-types' | 'margins'>();
   const [pinnedIndex, setPinnedIndex] = useState<number>();
@@ -154,6 +160,14 @@ export const NetWorthChart = () => {
   const netWorth = shownKeys.includes('yearsAtCoast')
     ? forecast!.netWorth.untilYearsAtCoastEnd
     : forecast!.netWorth.untilAfterFi;
+  const { upcomingEvents } = forecast!.netWorth;
+  const nameOf = (event: EngineEvent) => {
+    if (event.kind === 'retirement') {
+      return event.owner ? `${event.owner} retires` : 'Retirement';
+    }
+    const change = planChanges.find(({ id }) => id === event.id);
+    return change && displayName(change);
+  };
   const isSplit = shading === 'tax-types';
   const hasMargins = shading === 'margins';
   const points = useMemo(() => {
@@ -240,6 +254,16 @@ export const NetWorthChart = () => {
                           {formatAges(ages)}
                         </div>
                       )}
+                      {upcomingEvents
+                        .filter(
+                          (event) =>
+                            Math.abs(event.month - month) <= NEARBY_MONTHS,
+                        )
+                        .map((event) => (
+                          <div key={event.id} className="font-normal">
+                            {formatMonth(event.month)}: {nameOf(event)}
+                          </div>
+                        ))}
                     </>
                   );
                 }}
@@ -262,6 +286,15 @@ export const NetWorthChart = () => {
               />
             }
           />
+          {upcomingEvents
+            .filter(({ kind }) => kind === 'retirement')
+            .map(({ id, month }) => (
+              <ReferenceLine
+                key={id}
+                x={month}
+                stroke="var(--muted-foreground)"
+              />
+            ))}
           {hasMargins && (
             <Area
               dataKey="margins"
